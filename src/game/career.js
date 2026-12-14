@@ -1,6 +1,9 @@
 import { TRACKS } from './data.js';
 
-const KEY = 'retro-kart-championship-career';
+import {readSave,writeSave} from '../engine/storage.js';
+const KEY = 'retro-kart-2-career';
+const validCareer=s=>s?.records && typeof s.records==='object' && Array.isArray(s.medals)
+  && s.medals.length===3 && (s.version!==2 || Array.isArray(s.awards));
 export const POINTS = [15,12,10,8,6,4,2,1];
 export const CUPS = [
   {name:'WORLD TOUR', order:TRACKS.map((_,i)=>i)},
@@ -42,7 +45,7 @@ export class Career {
   constructor() {
     this.stats = { version: 2, races: 0, wins: 0, laps: 0, cups: 0, medals: [0, 0, 0], records: {}, awards: [] };
     try {
-      const data = JSON.parse(localStorage.getItem(KEY));
+      const data = readSave(KEY,validCareer);
       if (data?.records && data.medals?.length === 3) {
         Object.assign(this.stats, data);
         if (data.version !== 2) {
@@ -75,6 +78,6 @@ export class Career {
     if (player.bestLap != null && (!s.records[key] || player.bestLap < s.records[key].time)) {
       s.records[key] = { time: player.bestLap, racer: player.racer.name };
     }
-    try { localStorage.setItem(KEY, JSON.stringify(s)); return true; } catch { return false; }
+    return writeSave(KEY,s,validCareer);
   }
 }

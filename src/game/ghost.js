@@ -4,7 +4,7 @@ import { RACERS } from './data.js';
 import { WORLD, nearestSampleIdx, N_SAMPLES } from './track.js';
 
 const MAX_TICKS = 60 * 600;
-const key = id => 'retro-kart-championship-ghost-' + id;
+const key = id => 'retro-kart-2-ghost-' + id;
 
 function pose(k) {
   return { x: k.x, y: k.y, heading: k.heading + k.steerVis * 0.08, z: k.z + k.zOff };

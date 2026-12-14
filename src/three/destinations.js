@@ -49,9 +49,21 @@ function turret(b,x,z,h){
 
 export function district(b,track,d,i){
   const {x,y:z}=d;
-  if(track.id==='castle'){
+  if(track.id==='sakura'){
+    for(let j=0;j<3;j++){
+      const r=36-j*6;
+      b.box(x,14+j*29,z,r*1.42,30,r*1.42,0xffecd1,-d.angle);
+      b.box(x,18+j*29,z,r*1.45,9,r*1.45,0x96252f,-d.angle);
+      b.peak(x,35+j*29,z,r*1.47,21,r*1.47,0x343451);
+    }
+  }else if(track.id==='forge'||track.id==='orbit'){
+    for(let j=0;j<4;j++){
+      b.box(x,15+j*30,z,56,30,46,0x39354e,-d.angle);
+      b.box(x,26+j*30,z,57,4,47,track.trim,-d.angle,0,b.lit);
+    }
+  }else if(track.id==='castle'){
     turret(b,x,z,88+i%3*32);
-  }else if(track.id==='coast'){
+  }else if(track.id==='coast'||track.id==='wind'){
     const count=i%3+3;
     for(let j=0;j<count;j++){
       b.box(x,8+j*21,z,52,23,43,[0xff9581,0xfde6ad,0xc4edfa][i%3],-d.angle);
@@ -78,7 +90,7 @@ export function district(b,track,d,i){
 }
 
 export function landmarks(b,track){
-  if(!track.trim)return;
+  if(!['castle','canyon','coast','island'].includes(track.id))return;
   let count=0;
   for(let i=20;i<track.samples.length;i+=55){
     const s=track.samples[i];

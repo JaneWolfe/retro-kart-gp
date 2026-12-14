@@ -3,18 +3,19 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Retro Kart GP 3D: Championship Edition</title>
-  <link rel="stylesheet" href="styles.css?v=championship">
+  <title>Retro Kart GP 3D: Championship Edition 2.0</title>
+  <link rel="stylesheet" href="styles.css?v=2.0">
 </head>
 <body>
   <canvas id="world"></canvas>
   <canvas id="hud"></canvas>
-  <div id="loading" role="status">Starting Retro Kart GP 3D...</div>
-  <div id="local-start" hidden>
-    <h1>Retro Kart GP 3D</h1>
-    <a href="http://localhost:8000/?build=championship">Play on localhost</a>
-    <p>Server offline? Double-click <strong>Play 3D.command</strong> in the game folder.</p>
+  <div id="loading" role="status">
+    <strong>RETRO KART GP <b>2.0</b></strong>
+    <span id="stage">Loading the garage...</span>
+    <progress aria-label="Loading"></progress>
+    <button hidden id="retry">Retry</button>
   </div>
+  <a id="edition" href="milestones/championship/">Championship 1.0</a>
   <a id="classic" href="milestones/gt-o/">GT milestone</a>
   <a id="previous" href="milestones/phase-x/">Phase X</a>
   <a id="tour" href="milestones/world-tour/">World Tour</a>
@@ -22,17 +23,24 @@
   <button id="rear2" class="rear" hidden aria-pressed="false" title="Toggle rear view (N)">Rear view</button>
   <noscript>Retro Kart GP requires JavaScript.</noscript>
   <script>
-    const loading = document.getElementById('loading');
-    if (location.protocol === 'file:') {
-      document.getElementById('tour').href = 'http://localhost:8000/milestones/world-tour/';
-      loading.hidden = true;
-      document.getElementById('local-start').hidden = false;
-      document.getElementById('classic').href = 'http://localhost:8000/milestones/gt-o/';
-      document.getElementById('previous').href = 'http://localhost:8000/milestones/phase-x/';
-    } else {
-      import('./src/main.js?v=championship').catch(error => {
-        console.error(error);
-        loading.textContent = 'Game files could not load. Restart Play 3D.command and refresh this page.';
+    const loading=document.getElementById('loading');
+    const stage=document.getElementById('stage');
+    const retry=document.getElementById('retry');
+    retry.onclick=()=>location.reload();
+    window.showFailure=message=>{
+      loading.hidden=false;
+      stage.textContent=message;
+      loading.querySelector('progress').hidden=true;
+      retry.hidden=false;
+    };
+    if(location.protocol==='file:'){
+      location.replace('./Play%20Championship%202.html');
+    }else{
+      import('./src/main.js?v=2.0').catch(()=>{
+        stage.textContent='Reconnecting...';
+        setTimeout(()=>import('./src/main.js?retry='+Date.now()).catch(()=>{
+          window.showFailure('Game unavailable. Open Play Championship 2.html.');
+        }),700);
       });
     }
   </script>

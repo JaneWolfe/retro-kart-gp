@@ -25,9 +25,9 @@ function backdrop(scene,track,sky,rng){
       const x=rng()*w,y=225+rng()*153;
       g.fillStyle=night?'#9386ff21':dusk?'#fff3ddad':'#ffffffc9';
       g.beginPath();
-      for(let j=0;j<6;j++){
+      for(let j=0;j<12;j++){
         g.moveTo(x+j*14,y);
-        g.ellipse(x+j*14,y-rng()*7,18+rng()*20,5+rng()*16,0,0,Math.PI*2);
+        g.ellipse(x+j*9,y-rng()*10,12+rng()*33,4+rng()*18,0,0,Math.PI*2);
       }
       g.fill();
     }
@@ -36,6 +36,16 @@ function backdrop(scene,track,sky,rng){
   });
   const dome=mesh(scene,new T.SphereGeometry(3650,40,20),new T.MeshBasicMaterial({map:texture,side:T.BackSide,fog:false,depthWrite:false}));
   dome.renderOrder=-10;
+  const cycle={value:0};
+  if(sky==='CYCLE')dome.material.onBeforeCompile=shader=>{
+    shader.uniforms.nightfall=cycle;
+    shader.fragmentShader='uniform float nightfall;\n'+shader.fragmentShader.replace('#include <map_fragment>',
+      `#include <map_fragment>
+      float dusk=sin(nightfall*3.14159);
+      float stars=step(.999,fract(sin(dot(floor(vMapUv*vec2(1800.,900.)),vec2(41.7,89.3)))*9724.)) * step(.53,vMapUv.y);
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.018,.028,.108)+stars*.8,nightfall);
+      diffuseColor.rgb+=vec3(.64,.11,.03)*dusk*(1.-smoothstep(.5,.69,vMapUv.y));`);
+  };
   const sun=new T.DirectionalLight(night?0xabbfff:dusk?0xffdfac:0xfff8e8,night?1.1:2);
   sun.castShadow=true;
   sun.shadow.radius=2;
@@ -51,7 +61,7 @@ function backdrop(scene,track,sky,rng){
     for(let i=0;i<32;i++)g.fillRect(i*16,117+10*Math.sin(i*14),12,22);
   });
   reflection.mapping=T.EquirectangularReflectionMapping;
-  return {sun,dome,reflection};
+  return {sun,dome,reflection,cycle};
 }
 
 function village(b,d,index,snow,night){
@@ -133,14 +143,14 @@ function nature(scene,b,track,rng,crowd,grass,night){
     if(d.type==='tree'){
       if(vegetation(b,track,x,z,h))continue;
       b.add(b.tube,x,h*.2,z,h*.075,h*.45,h*.075,0x825531);
-      const shade=rng()>.5?0x2b9356:0x267f55;
+      const shade=track.foliage??(rng()>.5?0x2b9356:0x267f55);
       if(!snow && d.variant===1){
-        for(const j of [-1,0,1])b.orb(x+j*h*.18,h*(j?.73:.99),z,h*.31,h*.4,h*.32,j?shade:0x74b640);
+        for(const j of [-1,0,1])b.orb(x+j*h*.18,h*(j?.73:.99),z,h*.31,h*.4,h*.32,j?shade:(track.leaf??0x74b640));
         continue;
       }
       for(let i=0;i<3;i++){
         const w=h*(.43-.085*i);
-        b.peak(x,h*(.55+i*.25),z,w,h*.63,w,i===2?0x67c651:shade);
+        b.peak(x,h*(.55+i*.25),z,w,h*.63,w,i===2?(track.leaf??0x67c651):shade);
         if(snow)b.peak(x,h*(.63+i*.25),z,w*.79,h*.5,w*.79,0xf2fbff);
       }
     }else if(d.type==='tower'){
@@ -187,7 +197,7 @@ function nature(scene,b,track,rng,crowd,grass,night){
 
 export function world(track,sky){
   const scene=new T.Scene(),b=new Batch(scene),rng=mulberry32(934);
-  const {sun,dome,reflection}=backdrop(scene,track,sky,rng);
+  const {sun,dome,reflection,cycle}=backdrop(scene,track,sky,rng);
   const grass=turf(track);
   const {boostMap:pad,animateBridge,surface}=roadway(scene,b,track,grass);
   const crowd=Array.from({length:3},()=>new Batch(new T.Group()));
@@ -233,7 +243,7 @@ export function world(track,sky){
   lakeMesh.scale.set(lake.rx,lake.ry,1);
   lakeMesh.rotation.x=-Math.PI/2;
   lakeMesh.position.set(lake.x,-1.95,lake.y);
-  if(track.id==='coast'||track.id==='island'){
+  if(track.id==='coast'||track.id==='island'||track.id==='wind'){
     // Border the seaward side of the start straight without flooding the infield.
     const beach=mesh(scene,new T.PlaneGeometry(6300,2500,42,1),aqua);
     water.push(beach);
@@ -273,13 +283,29 @@ export function world(track,sky){
     o.position.set(x,55,z);flags.push(o);
   }
   b.finish();
+  const puddleMat=new T.MeshPhongMaterial({color:0x4c6787,envMap:reflection,reflectivity:.55,
+    combine:T.MixOperation,shininess:98,transparent:true,opacity:.68,depthWrite:false});
+  const puddles=track.puddles.map(p=>{
+    const o=mesh(scene,new T.CircleGeometry(1,28),puddleMat);
+    o.position.set(p.x,track.elevationAt(p.x,p.y,p.idx)+.36,p.y);
+    o.rotation.set(-Math.PI/2,-Math.atan2(p.dy,p.dx),0,'YXZ');
+    o.scale.set(p.length,p.width,1);
+    return o;
+  });
   const intensity=sun.intensity;
-  const dry=surface.specular.clone(),wet=new T.Color(0x9eafd3);
+  const ambient=scene.children.find(o=>o.isHemisphereLight),skyLight=ambient.intensity;
+  const dayFog=scene.fog.color.clone(),nightFog=new T.Color(0x292252);
+  const dry=surface.specular.clone(),wet=new T.Color(0x647794);
   return {scene,sun,dome,reflection,reflectLake,release:()=>probe?.dispose(),animate(t,weather){
     animateBridge();
     const storm=weather==='RAIN'||weather==='SNOW';
+    cycle.value=sky==='CYCLE' ? .5-.5*Math.cos(t*Math.PI/66):0;
+    for(const pool of puddles)pool.visible=weather==='RAIN';
+    ambient.intensity=skyLight*(1-.52*cycle.value);
+    ambient.color.setHex(sky==='NIGHT'?0x9597ef:0xf1f8ff).lerp(nightFog,cycle.value*.48);
+    scene.fog.color.copy(dayFog).lerp(nightFog,cycle.value);
     scene.fog.far=storm?1850:2880;
-    sun.intensity=intensity*(storm ? .81:1)*(.97+.06*Math.cos(t*.22));
+    sun.intensity=intensity*(1-.66*cycle.value)*(storm ? .81:1)*(.97+.06*Math.cos(t*.22));
     surface.specular.copy(weather==='RAIN'?wet:dry);
     animateRoute(t);
     animateWorld(t);
@@ -287,6 +313,8 @@ export function world(track,sky){
     for(const [i,g] of crowd.entries())g.parent.position.y=1.8*Math.sin(i*2+t*5);
     waterMap.offset.y=t*.23;
     waterMap.offset.x=.04*Math.sin(t);
+    aqua.reflectivity=(probe ? .42:.26)+.04*Math.sin(.78*t);
+    lakeMesh.position.y=-1.94+.16*Math.sin(1.7*t);
     pad.offset.y=-t*.8;
     for(const [i,f] of flags.entries()) f.rotation.y=.7+Math.sin(i+t*3)*.22;
   }};

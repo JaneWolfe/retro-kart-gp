@@ -26,6 +26,7 @@ export class Kart {
     this.steering = this.reverseHold = this.pitch = this.roll = 0;
     this.impactT = 0;
     this.distance = 0;
+    this.load = this.slip = this.loadRate = this.rollRate = 0;
     this.heave = this.heaveV = this.draft = 0;
     this.landT = 0;
     this.hopT = 0;
@@ -38,6 +39,8 @@ export class Kart {
     this.padCooldown = 0;
     this.surface = SURF.ROAD;
     this.engine = 1;
+    // A shorter wheelbase turns faster; the heavier cars carry speed through a slide.
+    this.inertia = 1+(racer.stats.speed-1)*1.4+(1-racer.stats.grip)*.55;
     this.rev = 0;
     this.gear = 1;
     this.speedScale = 1;     // AI rubber-band hook
@@ -145,7 +148,7 @@ export class Kart {
     // Damped spring in world units. The suspension absorbs landings and kerbs.
     const bump = this.surface===SURF.CURB ? .85 : this.surface===SURF.GRASS ? 1.3 : 0;
     const roadInput = this.airborne ? .65 : bump*Math.sin(this.distance*.16)*Math.min(1,Math.abs(this.speed)/100);
-    this.heaveV += ((roadInput-this.heave)*440-this.heaveV*19)*dt;
+    this.heaveV += ((roadInput-this.heave)*435-this.heaveV*21)*dt/this.inertia;
     this.heave += this.heaveV*dt;
     if (this.surface === SURF.BOOST && this.padCooldown <= 0 && !this.airborne && racing) {
       this.boostT = Math.max(this.boostT, 0.85);
@@ -196,7 +199,8 @@ export class Kart {
     const speedMag = Math.hypot(this.vx, this.vy);
     const reversing = ctl.steer*this.steering < 0;
     const rate = !ctl.steer || reversing ? 13 : 9 - Math.min(3.7, speedMag / 78);
-    this.steering += clamp(ctl.steer - this.steering, -rate * dt, rate * dt);
+    const response=rate*dt/this.inertia;
+    this.steering += clamp(ctl.steer - this.steering, -response, response);
     const steer = this.isPlayer ? this.steering : ctl.steer;
     const speedFactor = (1 + .46*Math.max(0,this.engine-1)) * clamp(speedMag / 55, 0, 1) * (1 - clamp(speedMag / (BASE_MAX_SPEED * 1.4), 0, 1) * 0.35);
     if (this.airborne) {
@@ -208,7 +212,8 @@ export class Kart {
       this.heading += turn * TURN_RATE * 0.78 * speedFactor * dt;
     } else {
       const rev = this.speed < -5 ? -1 : 1;
-      const traction = this.surface === SURF.ICE ? 0.72 : 1;
+      const traction = (this.surface === SURF.ICE ? .72 : 1) * (1-this.load*.095) *
+        (1-.09*this.slip)*(this.puddle ? .81:1);
       this.heading += steer * TURN_RATE * speedFactor * grip * rev * traction * dt;
     }
     this.heading = wrapAngle(this.heading);
@@ -231,7 +236,8 @@ export class Kart {
     if (racing) {
       // throttle only pushes below the cap, so the cap actually holds
       if (ctl.throttle > 0 && !ctl.brake && fwd < cap) {
-        const launch = 1.23 - .39*fwd/cap + .13*this.draft;
+        const launch = (1.26-.41*fwd/cap+.13*this.draft)/this.inertia *
+          (1-.12*this.slip)*(this.puddle ? .76 : 1);
         fwd += (fwd < 0 ? BRAKE : ACCEL * launch * Math.sqrt(this.engine)) * ctl.throttle * dt;
       }
       if (ctl.brake > 0) {
@@ -260,13 +266,22 @@ export class Kart {
     else if (this.drift) gripRate = (3.3+Math.max(0,-steer*this.drift.dir)*1.65) * grip;
     else if (this.surface === SURF.GRASS) gripRate = 4.5;
     else if (this.surface === SURF.DIRT) gripRate = 6;
-    if (this.wet && !this.airborne) gripRate *= .91;
+    if (this.wet && !this.airborne) gripRate *= this.puddle ? .56 : .89;
+    const slipTarget=clamp(Math.abs(lat)/(58*grip),0,1);
+    this.slip+=(slipTarget-this.slip)*Math.min(1,dt*9);
+    gripRate*=(1-.14*this.slip+.06*this.load)/Math.sqrt(this.inertia);
     lat *= Math.exp(-gripRate * dt);
     // drifting flings you outward slightly
     if (this.drift) lat -= this.drift.dir * 36 * dt;
 
-    this.pitch += (clamp((fwd - this.speed) / (dt * 320), -1, 1) - this.pitch) * 8 * dt;
-    this.roll += (clamp(lat / 125 - steer*speedMag/650, -1, 1) - this.roll) * 9 * dt;
+    // Spring and damper responses for longitudinal and lateral weight transfer.
+    const acceleration=clamp((fwd-this.speed)/(dt*320),-1,1);
+    const corner=clamp(lat/128-steer*speedMag/620+bank*1.8,-1,1);
+    this.loadRate+=((acceleration-this.load)*175/this.inertia-21*this.loadRate)*dt;
+    this.rollRate+=((corner-this.roll)*149/this.inertia-18*this.rollRate)*dt;
+    this.load+=this.loadRate*dt;
+    this.pitch=this.load;
+    this.roll+=this.rollRate*dt;
     this.speed = fwd;
     this.distance += fwd*dt;
     this.vx = cosH * fwd - sinH * lat;

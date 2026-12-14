@@ -130,7 +130,7 @@ export function roadway(group,b,track,grass){
       const w=sc===shortcuts[0]?23:30;
       return [line(s,-w,.23),line(s,w,.23)];
     });
-    strip(group,rows,dirt);
+    strip(group,rows,sc.paved?surface:dirt,184);
   }
   strip(group,samples.slice(jumpIdx+3,jumpIdx+16).map(s=>[line(s,-56,.16),line(s,56,.16)]),dirt);
   const frozen=material(0x91ebff,canvasTexture(256,256,(g,w,h)=>{
@@ -157,6 +157,11 @@ export function roadway(group,b,track,grass){
     g.fillStyle='#22202f';for(let i=-10;i<270;i+=32)g.fillRect(i,12,16,40);
   }));
   launch(samples[jumpIdx+1],96,25,ramp,3);
+  for(const path of shortcuts)if(path.paved){
+    const mid=path.jump;
+    const p=path.points[mid],q=path.points[mid+1];
+    launch({...p,dx:q.x-p.x,dy:q.y-p.y},35,29,ramp,3);
+  }
   const sc=shortcuts[1].points;
   launch({...sc[5],dx:sc[6].x-sc[5].x,dy:sc[6].y-sc[5].y},40,22,ramp,3);
   const checker=material(0xffffff,canvasTexture(768,96,(g,w,h)=>{
@@ -233,6 +238,16 @@ export function roadway(group,b,track,grass){
   }
   for(const {a,b:end} of tunnels){
     const rows=samples.slice(a,end+1);
+    if(track.trim){
+      for(let j=4;j<rows.length;j+=12){
+        const p=rows[j],yaw=-Math.atan2(p.dy,p.dx);
+        b.box(p.x,88,p.y,8,4,92,trim,yaw,0,b.lit);
+        for(const side of [-1,1]){
+          const [x,,z]=line(p,side*66);
+          b.box(x,37,z,6,72,2,trim,yaw,0,b.lit);
+        }
+      }
+    }
     const dark=material(neon?0x176791:snow?0xa3d8f5:0x554257);
     if(neon||snow){
       const caustic=canvasTexture(256,256,(g,w,h)=>{

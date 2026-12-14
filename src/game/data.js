@@ -80,6 +80,14 @@ export const TRACKS = [
     turf:'#97d750', trim:0x00bd9b, portal:'LAVA TUBE', hill:0x237457, peak:0x437958, water:'#0ceacc' },
   { id: 'castle', name: 'CROWN HEIGHTS', sky: 'NIGHT', weather: 'CLEAR', color: '#ffce53',
     turf:'#477d65', trim:0xedb848, portal:'ROYAL VAULT', hill:0x5f6089, peak:0xcae5fd, water:'#426cc4' },
+  {id:'sakura',name:'BLOSSOM BEND',sky:'DAY',weather:'CLEAR',color:'#ff5592',
+    turf:'#79bb72',trim:0xe93359,portal:'LANTERN PATH',hill:0x5e958f,peak:0xe8e5fa,foliage:0xf299bb,leaf:0xffc4da},
+  {id:'wind',name:'GALE COAST',sky:'CYCLE',weather:'RAIN',color:'#28c7d4',
+    turf:'#67b179',trim:0x058ead,portal:'SEA TUNNEL',hill:0x5c938f,peak:0xbde5d9,water:'#2389bc'},
+  {id:'forge',name:'EMBER FOUNDRY',sky:'NIGHT',weather:'CLEAR',color:'#ff6537',
+    turf:'#514454',trim:0xff6229,portal:'FURNACE 04',hill:0x653949,peak:0xe85633,water:'#f34915',foliage:0x733945,leaf:0xee6b32},
+  {id:'orbit',name:'ORBIT PARK',sky:'DUSK',weather:'CLEAR',color:'#5cf0ee',
+    turf:'#549089',trim:0x30bdbd,portal:'SECTOR 09',hill:0x494d87,peak:0xabbafa,water:'#3b65cd'},
 ];
 
 export const MODES = {

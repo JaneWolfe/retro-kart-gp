@@ -47,6 +47,30 @@ const CONTROL = [
 
 const layouts = {
   sunset: CONTROL,
+  sakura: [
+    [1090,3470],[1960,3470],[2630,3090],[3470,3270],[3550,2640],
+    [2930,1990],[3440,1530],[3640,930],[3070,570],[2400,960],
+    [1810,590],[1150,400],[490,830],[650,1480],[1410,1420],
+    [2090,1400],[2400,1970],[1910,2510],[1030,2310],[380,2760],[540,3370],
+  ].map(([x,y])=>({x,y})),
+  wind: [
+    [1220,3560],[2140,3560],[3050,3410],[3580,2810],[3510,2050],
+    [2900,1710],[3520,1070],[3040,440],[2310,450],[1940,970],
+    [1220,650],[550,460],[380,1040],[730,1620],[1460,1510],
+    [2050,1690],[2530,2190],[2160,2770],[1270,2620],[550,2560],[580,3300],
+  ].map(([x,y])=>({x,y})),
+  forge: [
+    [1190,3390],[1890,3390],[2700,3540],[3370,3050],[2970,2460],
+    [3660,2090],[3680,1340],[3380,620],[2720,580],[2240,1020],
+    [1730,450],[1060,460],[510,940],[740,1520],[1410,1560],
+    [2180,1490],[2510,1950],[2040,2400],[1160,2280],[460,2640],[590,3290],
+  ].map(([x,y])=>({x,y})),
+  orbit: [
+    [1180,3540],[1840,3540],[2570,3170],[3260,3540],[3760,3000],
+    [3370,2460],[2890,1850],[3450,1330],[3190,640],[2390,470],
+    [1640,840],[1170,390],[500,690],[380,1450],[1070,1700],
+    [1700,1440],[2300,1940],[1840,2460],[970,2370],[430,2830],[680,3430],
+  ].map(([x,y])=>({x,y})),
   coast: [
     [1150,3570],[2050,3570],[2870,3510],[3520,3080],[3720,2410],
     [3500,1870],[3030,1710],[2880,1190],[2590,670],[2000,480],
@@ -283,12 +307,18 @@ export function buildTrack(id = 'sunset', mirror = false) {
       route.distances.push(route.distances[j-1]+Math.hypot(a.x-b.x,a.y-b.y));
     }
   }
+  // The four new routes have a narrow asphalt jump bypass instead of a dirt chord.
+  if(['wind','forge','orbit','sakura'].includes(id)){
+    scA.paved=true;
+    scA.jump=Math.floor(scA.points.length*.54);
+  }
   const shortcutOpenings = [...scA.points, ...scB.points];
 
   const lake = id==='coast' ? {x:1310,y:2010,rx:610,ry:338}
     : id==='canyon' ? {x:1360,y:1820,rx:380,ry:186}
     : id==='island' ? {x:1500,y:1980,rx:445,ry:226}
     : id==='castle' ? {x:1570,y:1990,rx:300,ry:209}
+    : ['sakura','wind','orbit','forge'].includes(id)?{x:1410,y:1980,rx:295,ry:160}
     : neon ? { x: 1460, y: 2110, rx: 520, ry: 375 }
     : snow ? { x: 1310, y: 2040, rx: 280, ry: 146 }
     : { x: 1430, y: 2580, rx: 380, ry: 290 };
@@ -305,6 +335,10 @@ export function buildTrack(id = 'sunset', mirror = false) {
   }
   const onDeck=i=>neon && Math.abs(i-crossing.upper)<=54;
   const underDeck=i=>neon && Math.abs(i-crossing.lower)<=40;
+  const puddles=[19,anchor(2)-12,hairpinExit+11,scA.exit+23].map((idx,i)=>{
+    const p=at(idx);
+    return {...offPt(idx,i%2?22:-24),idx,dx:p.dx,dy:p.dy,width:14,length:31};
+  });
   const ice = snow ? [anchor(3) - 34, anchor(6) - 16, anchor(12) - 24, anchor(17) + 15] : [];
 
   // No barriers through the village — the houses line the road there.
@@ -361,6 +395,7 @@ export function buildTrack(id = 'sunset', mirror = false) {
     sg.beginPath();
     sg.moveTo(sc.points[0].x, sc.points[0].y);
     for (let i = 1; i < sc.points.length; i++) sg.lineTo(sc.points[i].x, sc.points[i].y);
+    sg.strokeStyle=sc.paved?'rgb(80,0,0)':'rgb(0,0,140)';
     sg.lineWidth = sc === scB ? 60 : 46;
     sg.stroke();
   }
@@ -371,6 +406,14 @@ export function buildTrack(id = 'sunset', mirror = false) {
   // jump strips (saturated blue)
   sg.fillStyle = 'rgb(0,0,255)';
   {
+    if(scA.paved){
+      const p=scA.points[scA.jump],q=scA.points[scA.jump+1];
+      sg.save();
+      sg.translate(p.x,p.y);
+      sg.rotate(Math.atan2(q.y-p.y,q.x-p.x));
+      sg.fillRect(-12,-17,28,34);
+      sg.restore();
+    }
     const s = at(jumpIdx);
     sg.save();
     sg.translate(s.x, s.y);
@@ -597,7 +640,8 @@ export function buildTrack(id = 'sunset', mirror = false) {
     return arm;
   }
   // Profiled cross-sections shared by projection, physics and the road mesh.
-  const mountain=id==='castle'||id==='canyon';
+  const mountain=['castle','canyon','forge','orbit'].includes(id);
+  const bankScale=['wind','orbit'].includes(id)?1.95:1.34;
   const rises = [
     [...bridge, id==='castle'?0:18, 0],
     neon ? [crossing.upper-79,crossing.upper+79,162,.035] :
@@ -617,7 +661,7 @@ export function buildTrack(id = 'sunset', mirror = false) {
       const s=at(i), shape=Math.sin(Math.PI*progress)**2;
       s.elevation = height * shape;
       s.grade = height*Math.PI*Math.sin(2*Math.PI*progress)/((end-start)*length/N_SAMPLES*(f<summit?2*summit:2-2*summit));
-      s.bank = -bank * shape * Math.tanh(curvatureAt(samples,i-9,18)*4);
+      s.bank = -bank * bankScale * shape * Math.tanh(curvatureAt(samples,i-9,18)*4);
       if (i===end) continue;
       for(let x=s.x-132;x<=s.x+260;x+=128) for(let y=s.y-132;y<=s.y+260;y+=128) {
         const key=bin(x,y);
@@ -724,7 +768,7 @@ export function buildTrack(id = 'sunset', mirror = false) {
 
   return {
     ...TRACKS.find(t => t.id === id),
-    mirror, anchor, crossing, onDeck, underDeck, moveBridge, bridge, ice, elevationAt, rises, jumpIdx,
+    mirror, puddles, anchor, crossing, onDeck, underDeck, moveBridge, bridge, ice, elevationAt, rises, jumpIdx,
     surfaceAt,clearSite,cameraClearance,
     samples,
     length,

@@ -7,6 +7,66 @@ export function signatures(scene,b,track){
   const {id,anchor,samples,clearSite,lake}=track;
   const updates=[];
   const lit=0xffdf72;
+  if(id==='sakura'){
+    for(let i=26;i<anchor(2);i+=19){
+      const p=samples[i],a=angle(p),h=(p.elevation||0)+96;
+      for(const d of [-1,1]){
+        const [x,z]=lateral(p,d*105);
+        if(clearSite(x,z,11)){
+          b.add(b.tube,x,h/2,z,6,h+15,6,0xbc291d);
+          b.add(b.tube,x,15,z,8,32,8,0x25223a);
+        }
+        const [u,v]=lateral(p,d*66);
+        b.orb(u,h-23,v,6,10,6,0xff835c,0,0,b.lit);
+      }
+      b.box(p.x,h,p.y,12,10,267,0xcc3120,a);
+      b.box(p.x,h+8,p.y,16,6,280,0x313141,a);
+      b.box(p.x,h-11,p.y,9,6,232,0x841528,a);
+    }
+  }else if(id==='wind'){
+    for(let i=24;i<anchor(5);i+=41){
+      const p=samples[i],[x,z]=lateral(p,track.mirror?-238:238);
+      if(!clearSite(x,z,94))continue;
+      const y=(p.elevation||0)+138;
+      b.add(b.tube,x,y/2,z,6,y,6,0xf0f2ef);
+      const turbine=new T.Group();
+      scene.add(turbine);
+      turbine.position.set(x,y,z);
+      turbine.rotation.y=angle(p)+.62;
+      const rotor=new T.Group();
+      turbine.add(rotor);
+      const blade=new T.MeshLambertMaterial({color:0xfffaf2});
+      for(let j=0;j<3;j++){
+        const arm=mesh(rotor,new T.ConeGeometry(6,83,6).translate(0,41,0),blade);
+        arm.rotation.z=j*2*Math.PI/3;
+      }
+      b.orb(x,y,z,11,11,11,0xf04237);
+      updates.push(t=>{rotor.rotation.z=t*1.13+i});
+    }
+  }else if(id==='forge'){
+    for(let i=20;i<anchor(8);i+=17){
+      const p=samples[i],a=angle(p),h=(p.elevation||0)+98;
+      for(const side of [-1,1]){
+        const [x,z]=lateral(p,side*194);
+        if(!clearSite(x,z,44))continue;
+        b.add(b.tube,x,h*.77,z,35,h*1.55,35,0x432831);
+        for(let j=1;j<6;j++)b.add(b.tube,x,j*h*.306,z,37,6,37,0xff8016,0,0,b.lit);
+        b.orb(x,h*1.56,z,29,8,29,0xffb529,0,0,b.lit);
+      }
+      b.box(p.x,h,p.y,18,14,416,0x492b3e,a);
+      b.box(p.x,h-7,p.y,11,4,416,0xff5f1b,a,0,b.lit);
+    }
+  }else if(id==='orbit'){
+    for(let i=32;i<anchor(3);i+=12){
+      const p=samples[i],h=(p.elevation||0)+24;
+      const arc=new T.TorusGeometry(112,3,7,44,Math.PI);
+      b.add(arc,p.x,h-22,p.y,1,1,1,i%24===8?0x47fff6:0xfd78d8,angle(p)+Math.PI/2,0,b.lit);
+    }
+    const planet=mesh(scene,new T.SphereGeometry(295,40,24),new T.MeshPhongMaterial({color:0xbca3f4}));
+    planet.position.set(track.mirror?-530:4626,890,2780);
+    const rings=mesh(planet,new T.RingGeometry(362,522,72),new T.MeshBasicMaterial({color:0xffcbb4,side:T.DoubleSide}));
+    rings.rotation.set(1.15,.29,.51);
+  }
   if(id==='sunset'){
     // Terraced vine rows and a clock tower at the village square.
     for(let i=anchor(2);i<anchor(4);i+=3)for(let n=0;n<5;n++){

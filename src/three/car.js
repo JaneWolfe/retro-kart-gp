@@ -11,8 +11,10 @@ const designs=[
 
 const paint=-1, stripe=-2, lamp=-3;
 const outlets=[[-.68,.68],[-.15,.15],[-.74,-.54,.54,.74],[-.57,.57],[-.72,-.52,.52,.72],[0],[-.67,.67],[-.25,0,.25]];
-function sculpt(model,materials,steelMat,variant){
-  const [roof,nose,tail,wing,,style]=designs[variant];
+function sculpt(model,materials,steelMat,variant,kit){
+  const [roof,nose,tail,stockWing,,style]=designs[variant];
+  const wing=[stockWing,0,tail+.28,tail+.51][kit.spoiler||0];
+  const livery=kit.livery||0;
   const black = 0x151827, glass = 0x253756, steel = 0xb0c1d4;
   function part(geometry,color,x=0,y=0,z=0){
     if(!geometry.attributes.normal)geometry.computeVertexNormals();
@@ -28,16 +30,29 @@ function sculpt(model,materials,steelMat,variant){
   // Each cross-section specifies longitudinal position, half-width and height.
   function shell(rows,base,color) {
     const vertices = [], indices = [];
-    for(const [z,w,h] of rows) {
+    // A rounded shoulder with shared normals catches the sky along both fenders.
+    const path=new T.CatmullRomCurve3(rows.map(([z,w,h])=>new T.Vector3(w,h,z)));
+    const profile=path.getPoints((rows.length-1)*3);
+    const count=14;
+    for(const {x:w,y:h,z} of profile){
       const i=vertices.length/3;
-      vertices.push(-w,base,z, -w,h-0.11,z, -w+0.13,h,z, w-0.13,h,z, w,h-0.11,z, w,base,z);
-      if(i) for(let j=i;j<i+5;j++) indices.push(j-6,j,j+1,j-6,j+1,j-5);
+      vertices.push(-w+.04,base,z);
+      for(const d of [-1,1])for(let n=0;n<=5;n++){
+        const a=(d===-1?n:5-n)*Math.PI/10;
+        vertices.push(d*(w-.19+.19*Math.cos(a)),h-.17+.17*Math.sin(a),z);
+      }
+      vertices.push(w-.04,base,z);
+      if(i)for(let j=i;j<i+count-1;j++)indices.push(j-count,j,j+1,j-count,j+1,j-count+1);
     }
-    for(const i of [0,vertices.length/3-6]) for(let j=1;j<5;j++) indices.push(i,i+j,i+j+1);
-    const geo = new T.BufferGeometry();
+    for(const i of [0,vertices.length/3-count]){
+      const first=vertices.length/3;
+      vertices.push(...vertices.slice(i*3,(i+count)*3));
+      for(let j=1;j<count-1;j++)indices.push(first,first+j,first+j+1);
+    }
+    const geo=new T.BufferGeometry();
     geo.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
     geo.setIndex(indices);
-    part(geo.toNonIndexed(),color);
+    part(geo,color);
   }
   shell([[-2.06,nose,.56],[-1.81,.98,.675],[-1.53,1.03,.78],[-.96,1.01,.84],
     [-.3,.958,.81],[.6,.98,.82],[1.15,1.045,tail+.025],[1.45,1.06,tail+.06],[1.98,.98,tail]],.21,paint);
@@ -70,9 +85,12 @@ function sculpt(model,materials,steelMat,variant){
     box(0,1.615,.04,.28,.025,1.16,stripe);
     box(0,1.50,.6,1.6,.04,.09,black);
   }
-  box(0,.68,-1.795,.29,.019,.58,stripe).rotation.x=-.394;
-  box(0,.814,-1.285,.29,.019,.50,stripe).rotation.x=-.105;
-  box(0,tail+.041,1.71,.29,.025,.55,stripe).rotation.x=.112;
+  for(const x of [[0],[-.18,.18],[.36],[]][livery]){
+    const width=livery===1 ? .12:.28;
+    box(x,.688,-1.795,width,.021,.58,stripe).rotation.x=-.394;
+    box(x,.82,-1.285,width,.021,.50,stripe).rotation.x=-.105;
+    box(x,tail+.045,1.71,width,.025,.55,stripe).rotation.x=.112;
+  }
   box(0,.745,1.989,1.82,.21,.04,black);
   box(0,.44,2,1.83,.24,.09,paint);
   box(0,.265,2.04,1.73,.17,.11,black);
@@ -122,6 +140,7 @@ function sculpt(model,materials,steelMat,variant){
       box(s*x,.765,2.05,.09,.038,.01,0xffab85);
     }
     // Shoulder crease, rocker vents, flared fender lips and diffuser.
+    if(livery===2)for(let j=0;j<5;j++)box(s*1.027,.4+.058*j,.12-.08*j,.022,.061,.64,stripe);
     box(s*1.019,.716,-.26,.026,.021,1.38,stripe);
     for(let j=0;j<3;j++){
       box(s*1.012,.39+j*.061,-.665,.055,.034,.38,black);
@@ -162,6 +181,7 @@ export class Car {
     parent.add(this.root);
     this.root.scale.setScalar(9.6);
     const glossy=(color,shininess=48)=>new T.MeshPhongMaterial({color,shininess,specular:0x444455,side:T.DoubleSide,vertexColors:true});
+    this.kit={};
     this.paint=glossy(0xffffff,65);
     this.stripe=glossy(0xffffff);
     this.lamp=new T.MeshBasicMaterial({color:0xff2439});
@@ -171,6 +191,8 @@ export class Car {
     glass.specular.setHex(0xbfdfff);
     const materials=new Map([[paint,this.paint],[stripe,this.stripe],[lamp,this.lamp],[0x253756,glass]]);
     const base=glossy(0xffffff);
+    this.headlight=new T.MeshBasicMaterial({color:0xfffce8});
+    materials.set(0xfaffff,this.headlight);
     this.materials=materials;
     this.base=base;
     this.ghost=ghost;
@@ -205,7 +227,7 @@ export class Car {
     this.body.add(this.shell);
     const {materials}=this;
     const model=new T.Group(), batch=new Batch(this.shell,1e5);
-    sculpt(model,materials,this.base,RACERS.indexOf(racer));
+    sculpt(model,materials,this.base,RACERS.indexOf(racer),this.kit);
     // Keep car pieces in one cell, even across the centre of the axle.
     for(const m of model.children){
       const p=m.position;
@@ -234,13 +256,20 @@ export class Car {
         g.rotateZ(Math.PI/2);
         b.add(g,1+x*side,1,1,1,1,1,color);
       }
-      ring(.385,.37,0,0x171924);
+      const alloy=[0xe6eaff,0xdeb361,0x3c4355,0xeae4dd][this.kit.wheels||0];
+      ring(.382,.35,0,0x16171c);
+      const wall=new T.TorusGeometry(.322,.066,8,28).rotateY(Math.PI/2);
+      b.add(wall,1+.143*side,1,1,1,1,1,0x22242b);
+      for(const x of [-.12,-.04,.04,.12])ring(.384,.009,x,0x070a0e);
       ring(.278,.026,.19,0xcdd7ec);
       ring(.234,.027,.2,0x192036);
-      const spokes=designs[RACERS.indexOf(this.racer)][4];
-      for(let j=0;j<spokes;j++)b.box(1+.22*side,1,1,.024,.466,.028,0xe6eaff,0,j*Math.PI/spokes);
+      const spokes=[designs[RACERS.indexOf(this.racer)][4],10,4,7][this.kit.wheels||0];
+      ring(.174,.02,.216,0x596070);
+      ring(.13,.02,.225,0x323742);
+      for(let j=0;j<spokes;j++)b.box(1+.22*side,1,1,.027,.49,.029,alloy,0,j*Math.PI/spokes);
       for(const offset of [-.09,.09])ring(.387,.027,offset,0x090c13);
-      ring(.075,.03,.24,0xfdb82d);
+      ring(.075,.03,.24,alloy);
+      for(let j=0;j<5;j++)b.box(1+.257*side,1+.054*Math.cos(j*1.257),1+.054*Math.sin(j*1.257),.013,.017,.017,0x101625);
       b.finish();
       for(const m of wheel.children)m.position.set(-1,-1,-1);
       this.wheels.push({pivot,wheel,front,side});
@@ -253,6 +282,7 @@ export class Car {
       g.fillStyle='#152343';g.font='900 33px Arial';g.textAlign='center';g.fillText('GP  3D',64,32);
     });
     mesh(this.body,new T.PlaneGeometry(.53,.158),new T.MeshBasicMaterial({map:plate})).position.set(0,.528,2.072);
+    this.plate=plate;
     this.fire=new T.Group();
     this.body.add(this.fire);
     for(let i=0;i<4;i++){
@@ -291,7 +321,18 @@ export class Car {
   }
 
   livery(racer,prefs){
-    if(this.racer!==racer){
+    const kit=prefs.kit?.[racer.id]||{};
+    const number=kit.number??RACERS.indexOf(racer)+1;
+    if(number!==this.number){
+      this.number=number;
+      const g=this.plate.image.getContext('2d');
+      g.fillStyle='#fff8dd';g.fillRect(0,0,128,40);
+      g.fillStyle='#172438';g.font='italic 900 34px Arial';g.textAlign='center';
+      g.fillText('GP '+String(number).padStart(2,'0'),64,33);
+      this.plate.needsUpdate=true;
+    }
+    if(this.racer!==racer||this.kit.spoiler!==kit.spoiler||this.kit.livery!==kit.livery||this.kit.wheels!==kit.wheels){
+      this.kit={...kit};
       this.buildBody(racer);
       for(const {pivot} of this.wheels){
         pivot.traverse(o=>{o.geometry?.dispose();o.material?.dispose()});
@@ -319,7 +360,8 @@ export class Car {
     this.shadow.material.opacity=1/(1+lift*.05);
     const roll=prefs.reducedMotion?0:k.roll||0;
     const pitch=prefs.reducedMotion?0:k.pitch||0;
-    this.body.rotation.set(pitch*.055+(k.vz||0)*.0006,0,roll*.06);
+    this.body.rotation.set(pitch*.078+(k.vz||0)*.0006,0,roll*.086);
+    this.headlight.color.setHex(track.sky==='NIGHT'||k.wet?0xfffbd6:0xccedff);
     this.body.position.y=prefs.reducedMotion?0:(k.heave||0)/9.6;
     this.steeringWheel.rotation.z=-(k.steering||0)*1.09;
     this.glow.visible=!this.ghost && !!k.braking;
@@ -327,13 +369,14 @@ export class Car {
     this.lamp.color.setHex(k.braking?0xff9671:0xf51a37);
     this.bubble.visible=!!k.shield;
     this.bubble.material.opacity=.21+.07*Math.cos(t*6);
-    this.fire.visible=k.boostT>0;
+    this.fire.visible=k.boostT>0 || (k.braking && k.speed>145 && Math.sin(32*t)>.6);
     if(this.fire.visible){
       const pipes=outlets[RACERS.indexOf(k.racer)];
       this.fire.children.forEach((p,i)=>{
         p.visible=i<pipes.length;
         p.position.x=pipes[i]??0;
-        p.scale.y=1+.29*Math.sin(t*37+i);
+        p.scale.y=(k.boostT>0?1:.43)+.29*Math.sin(t*37+i);
+        p.material.color.setHex(k.boostT>0?0x65edff:0xff9825);
       });
     }
     for(const w of this.wheels){

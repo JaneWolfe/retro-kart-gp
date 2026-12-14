@@ -67,6 +67,7 @@ export class OptionsScene {
         p.mirror=!p.mirror;
         this.game.loadTrack(this.game.track.id);
       }},
+      {label:'REAR MIRROR',value:p.liveMirror?'ON':'OFF',change:()=>{p.liveMirror=!p.liveMirror}},
       cycle('QUALITY','quality',['AUTO','HIGH','LOW']),
       { label: 'MUSIC VOL', value: `${Math.round(p.musicVol * 100)}%`, change: (d) => { p.musicVol = clamp(Math.round((p.musicVol + d * 0.1) * 10) / 10, 0, 1); this.game.applyPrefs(); } },
       { label: 'SFX VOL', value: `${Math.round(p.sfxVol * 100)}%`, change: (d) => { p.sfxVol = clamp(Math.round((p.sfxVol + d * 0.1) * 10) / 10, 0, 1); this.game.applyPrefs(); } },
@@ -85,7 +86,7 @@ export class OptionsScene {
         },
       },
       { label: 'REDUCED MOTION', value: p.reducedMotion ? 'ON' : 'OFF', change: () => { p.reducedMotion = !p.reducedMotion; } },
-      cycle('LIGHT', 'sky', ['AUTO', 'DAY', 'DUSK', 'NIGHT']),
+      cycle('LIGHT', 'sky', ['AUTO', 'DAY', 'DUSK', 'NIGHT','CYCLE']),
       cycle('WEATHER', 'weather', ['AUTO', 'DYNAMIC', 'CLEAR', 'RAIN', 'SNOW']),
       { label: 'BACK', value: '', change: null },
     ];
@@ -297,8 +298,34 @@ export class SelectScene {
     this.sel = RACERS.findIndex(r => selected ? r.id === selected : r.id !== first);
   }
 
+  parts(){
+    const r=RACERS[this.sel], kit=this.game.prefs.kit[r.id]||{};
+    return [
+      ['WHEELS','wheels',['FACTORY','GOLD MESH','CARBON','RALLY']],
+      ['SPOILER','spoiler',['FACTORY','LIP','SPORT','GT']],
+      ['LIVERY','livery',['SINGLE','TWIN','OFFSET','CLEAN']],
+      ['NUMBER','number',null],
+    ].map(([name,key,values])=>{
+      const n=kit[key]??(key==='number'?this.sel+1:0);
+      return {name,value:values?values[n]:String(n).padStart(2,'0'),change:d=>{
+        const count=values?.length||100;
+        this.game.prefs.kit[r.id]={...kit,[key]:(n+d+count)%count};
+        this.game.savePrefs();
+      }};
+    });
+  }
+
   update(dt) {
     this.t += dt;
+    if(input.justPressed('tune')){this.tuning=!this.tuning;this.row=0;return}
+    if(this.tuning){
+      if(input.justPressed('back')){this.tuning=false;return}
+      this.row=(this.row+(menuNav()||0)+5)%5;
+      if(this.row===4){if(input.justPressed('start'))this.tuning=false;return}
+      const d=input.justPressed('left')?-1:input.justPressed('right')||input.justPressed('start')?1:0;
+      if(d)this.parts()[this.row].change(d);
+      return;
+    }
     const left = input.justPressed('left') || (this.first && input.justPressed('p2left'));
     const right = input.justPressed('right') || (this.first && input.justPressed('p2right'));
     if (input.justPressed('up') || input.justPressed('down')) {

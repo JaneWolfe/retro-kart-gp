@@ -16,7 +16,7 @@ function press(scene,key){
   input.endFrame();
 }
 
-test('mirror reflects geometry and tangent for all seven tracks',()=>{
+test('mirror reflects geometry and tangent for all eleven tracks',()=>{
   for(const {id} of TRACKS){
     const normal=buildSamples(id).samples;
     const mirror=buildSamples(id,true).samples;
@@ -35,7 +35,7 @@ test('custom cup preserves tap order and removal, and map back restores the scor
   const builder=new CupSelectScene(game,'blaze');
   builder.sel=CUPS.length-1;
   press(builder,'start');
-  for(const i of [3,2,5,2,7]){builder.sel=i;press(builder,'start')}
+  for(const i of [3,2,5,2,TRACKS.length]){builder.sel=i;press(builder,'start')}
   assert.deepEqual(selected,[3,5]);
   assert.deepEqual(game.prefs.customCup,selected);
   game.cup=new Championship(selected,'CUSTOM CUP');

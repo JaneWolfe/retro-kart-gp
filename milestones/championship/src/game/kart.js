@@ -1,0 +1,419 @@
+// Arcade kart physics: velocity vector with grip blending toward the heading,
+// hop-to-drift with mini-turbo charge, boost, and surface effects.
+
+import { clamp, wrapAngle, TAU } from '../engine/math.js';
+import { nearestSampleIdx, N_SAMPLES, SURF, WORLD } from './track.js';
+
+const BASE_MAX_SPEED = 230;   // world units / s
+const ACCEL = 216;
+const BRAKE = 420;
+const REVERSE_MAX = 70;
+const DRAG = 1.1;             // exponential drag rate
+const TURN_RATE = 2.3;        // rad/s at full lock
+const GRAVITY = 520;          // u/s^2 while airborne (ramp jumps)
+const DIRT_SPEED = 0.9;       // dirt shortcut speed-cap factor
+const GRASS_SPEED = 0.45;
+
+export class Kart {
+  constructor({ x, y, heading, racer, isPlayer = false, sampleIdx = 0 }) {
+    this.racer = racer;
+    this.isPlayer = isPlayer;
+    this.x = x; this.y = y;
+    this.heading = heading;
+    this.vx = 0; this.vy = 0;
+    this.speed = 0;          // signed forward speed
+    this.steerVis = 0;       // smoothed steer for sprite frame
+    this.steering = this.reverseHold = this.pitch = this.roll = 0;
+    this.impactT = 0;
+    this.distance = 0;
+    this.heave = this.heaveV = this.draft = 0;
+    this.landT = 0;
+    this.hopT = 0;
+    this.zOff = 0;           // visual hop height
+    this.z = 0;              // airborne height (ramp jumps)
+    this.vz = 0;
+    this.jumpCooldown = 0;
+    this.drift = null;       // { dir, charge, level }
+    this.boostT = 0;
+    this.padCooldown = 0;
+    this.surface = SURF.ROAD;
+    this.engine = 1;
+    this.rev = 0;
+    this.gear = 1;
+    this.speedScale = 1;     // AI rubber-band hook
+    // race progress
+    this.sampleIdx = sampleIdx;
+    // Signed line crossings track position, but only new circuits start lap timers.
+    this.circuit = 0;
+    this.passedHalf = false;
+    this.lap = 0;
+    this.lapTimes = [];
+    this.lapStart = 0;
+    this.finished = false;
+    this.finishTime = null;
+    this.raceTime = 0;
+    this.wrongWayT = 0;
+    // items (rolled/used by the race scene)
+    this.item = null;        // 'turbo' | 'puck' | 'oil' | 'shield'
+    this.itemRoll = 0;
+    this.shield = false;     // active bubble, blocks one hit
+    // spin-out (hit by puck / oil)
+    this.spinT = 0;
+    this.spinCooldown = 0;
+    this.spinAngle = 0;      // visual rotation while spinning
+    this.events = [];        // per-frame audio/FX events consumed by the scene
+  }
+
+  get airborne() { return this.z > 0; }
+
+  get maxSpeed() {
+    let m = BASE_MAX_SPEED * this.racer.stats.speed * this.speedScale * this.engine;
+    if (this.boostT > 0) m *= 1.32;
+    else if (this.airborne) { /* no surface penalty in the air */ }
+    else if (this.surface === SURF.GRASS) m *= GRASS_SPEED;
+    else if (this.surface === SURF.DIRT) m *= DIRT_SPEED;
+    else if (this.surface===SURF.ROAD) m *= 1+.095*this.draft;
+    return m;
+  }
+
+  // Spin out (puck/oil hit). Returns false if shielded or recently spun.
+  spinOut() {
+    if (this.spinT > 0 || this.spinCooldown > 0 || this.airborne) return false;
+    if (this.shield) {
+      this.shield = false;
+      this.events.push('shield_pop');
+      return false;
+    }
+    this.spinT = 1.1;
+    this.spinAngle = 0;
+    this.drift = null;
+    this.boostT = 0;
+    this.events.push('spin');
+    return true;
+  }
+
+  // ctl: { throttle:0..1, brake:0..1, steer:-1..1, drift:bool, useItem:bool, recover:bool }
+  update(dt, ctl, track, racing) {
+    this.events.length = 0;
+    const grip = this.racer.stats.grip;
+
+    if (ctl.recover) this.recover(track);
+    this.impactT = Math.max(0, this.impactT - dt);
+    this.throttle = ctl.throttle || 0;
+    this.braking = ctl.brake > 0;
+
+    // spinning: controls are gone until it ends
+    if (this.spinT > 0) {
+      this.spinT -= dt;
+      this.spinAngle += 11.4 * dt; // ~2 full turns over the spin
+      ctl = { throttle: 0, brake: 0, steer: 0, drift: false, driftPressed: false, useItem: false };
+      if (this.spinT <= 0) {
+        this.spinAngle = 0;
+        this.spinCooldown = 1.2;
+      }
+    } else if (this.spinCooldown > 0) {
+      this.spinCooldown -= dt;
+    }
+
+    // ---- timers ----
+    this.landT = Math.max(0, this.landT - dt);
+    if (this.boostT > 0) this.boostT -= dt;
+    if (this.padCooldown > 0) this.padCooldown -= dt;
+    if (this.jumpCooldown > 0) this.jumpCooldown -= dt;
+    if (this.hopT > 0) {
+      this.hopT -= dt;
+      this.zOff = Math.sin((1 - this.hopT / 0.26) * Math.PI) * 5;
+      if (this.hopT <= 0) this.zOff = 0;
+    }
+    if (racing) this.raceTime += dt;
+
+    // ---- airborne arc (ramp jumps) ----
+    if (this.z > 0 || this.vz !== 0) {
+      this.z += this.vz * dt;
+      this.vz -= GRAVITY * dt;
+      if (this.z <= 0) {
+        this.heaveV = Math.max(-64,this.vz*.33);
+        this.z = 0;
+        this.vz = 0;
+        this.landT = 0.21;
+        this.events.push('land');
+      }
+    }
+
+    // ---- surface ----
+    this.surface = track.surfaceAt(this.x | 0, this.y | 0, this.sampleIdx);
+    // Damped spring in world units. The suspension absorbs landings and kerbs.
+    const bump = this.surface===SURF.CURB ? .85 : this.surface===SURF.GRASS ? 1.3 : 0;
+    const roadInput = this.airborne ? .65 : bump*Math.sin(this.distance*.16)*Math.min(1,Math.abs(this.speed)/100);
+    this.heaveV += ((roadInput-this.heave)*440-this.heaveV*19)*dt;
+    this.heave += this.heaveV*dt;
+    if (this.surface === SURF.BOOST && this.padCooldown <= 0 && !this.airborne && racing) {
+      this.boostT = Math.max(this.boostT, 0.85);
+      this.padCooldown = 1.2;
+      this.events.push('boost');
+    }
+    // ramp launch
+    if (this.surface === SURF.JUMP && !this.airborne && this.jumpCooldown <= 0 && racing) {
+      const sp = Math.hypot(this.vx, this.vy);
+      if (sp > BASE_MAX_SPEED * 0.3) {
+        this.vz = 110 + sp * 0.42;
+        this.z = 0.01;
+        this.jumpCooldown = 0.5;
+        this.drift = null;
+        this.hopT = 0;
+        this.zOff = 0;
+        this.events.push('jump');
+      }
+    }
+
+    // ---- drift state machine ----
+    if (racing && ctl.driftPressed && this.hopT <= 0 && !this.drift && !this.airborne && Math.abs(this.speed) > 30) {
+      this.hopT = 0.26;
+      this.events.push('hop');
+    }
+    if (ctl.drift && !this.drift && this.hopT > 0 && Math.abs(ctl.steer) > 0.3 &&
+        this.speed > this.maxSpeed * 0.35) {
+      this.drift = { dir: Math.sign(ctl.steer), charge: 0, level: 0 };
+    }
+    if (this.drift) {
+      if (this.speed < 28) this.drift = null;
+      else if (!ctl.drift) {
+        // release: mini-turbo
+        if (this.drift.level === 2) { this.boostT = Math.max(this.boostT, 0.95); this.events.push('boost'); }
+        else if (this.drift.level === 1) { this.boostT = Math.max(this.boostT, 0.5); this.events.push('boost'); }
+        this.drift = null;
+      } else {
+        this.drift.charge += dt * (0.76 + Math.abs(ctl.steer) * 0.55 + Math.max(0, -ctl.steer*this.drift.dir)*.19);
+        const lvl = this.drift.charge >= 1.62 ? 2 : this.drift.charge >= .62 ? 1 : 0;
+        if (lvl !== this.drift.level) {
+          this.drift.level = lvl;
+          this.events.push('spark');
+        }
+      }
+    }
+
+    // ---- steering ----
+    const speedMag = Math.hypot(this.vx, this.vy);
+    const reversing = ctl.steer*this.steering < 0;
+    const rate = !ctl.steer || reversing ? 13 : 9 - Math.min(3.7, speedMag / 78);
+    this.steering += clamp(ctl.steer - this.steering, -rate * dt, rate * dt);
+    const steer = this.isPlayer ? this.steering : ctl.steer;
+    const speedFactor = (1 + .46*Math.max(0,this.engine-1)) * clamp(speedMag / 55, 0, 1) * (1 - clamp(speedMag / (BASE_MAX_SPEED * 1.4), 0, 1) * 0.35);
+    if (this.airborne) {
+      // heading locked in the air
+    } else if (this.drift) {
+      const d = this.drift.dir;
+      // Countersteer opens the radius without cancelling a charged slide.
+      const turn = d * (1.10 + 0.66 * clamp(steer * d, -1, 1));
+      this.heading += turn * TURN_RATE * 0.78 * speedFactor * dt;
+    } else {
+      const rev = this.speed < -5 ? -1 : 1;
+      const traction = this.surface === SURF.ICE ? 0.72 : 1;
+      this.heading += steer * TURN_RATE * speedFactor * grip * rev * traction * dt;
+    }
+    this.heading = wrapAngle(this.heading);
+    const steerTarget = this.airborne ? 0 : (this.drift ? this.drift.dir * 1.4 : steer);
+    this.steerVis += (steerTarget - this.steerVis) * Math.min(1, 10 * dt);
+
+    // ---- forward dynamics ----
+    const cosH = Math.cos(this.heading), sinH = Math.sin(this.heading);
+    let fwd = this.vx * cosH + this.vy * sinH;
+    let lat = -this.vx * sinH + this.vy * cosH;
+
+    if (ctl.brake > 0) this.boostT = 0;
+    const cap = this.maxSpeed;
+    this.roadHeight=track.samples[this.sampleIdx].elevation||0;
+    const slope = track.samples[this.sampleIdx].grade || 0;
+    const bank = track.samples[this.sampleIdx].bank || 0;
+    if (!this.airborne && speedMag > 30) lat -= bank*GRAVITY*dt;
+    if (!this.airborne && fwd > 20) fwd -= slope * 240 * dt;
+    if (!ctl.brake || ctl.throttle || fwd > 5) this.reverseHold = 0;
+    if (racing) {
+      // throttle only pushes below the cap, so the cap actually holds
+      if (ctl.throttle > 0 && !ctl.brake && fwd < cap) {
+        const launch = 1.23 - .39*fwd/cap + .13*this.draft;
+        fwd += (fwd < 0 ? BRAKE : ACCEL * launch * Math.sqrt(this.engine)) * ctl.throttle * dt;
+      }
+      if (ctl.brake > 0) {
+        if (fwd > 5) fwd = Math.max(0, fwd - BRAKE * ctl.brake * dt * (this.drift ? .72 : 1 + .16*speedMag/230));
+        else {
+          if (!ctl.throttle) this.reverseHold += dt;
+          fwd = this.reverseHold < .24 ? 0 : Math.max(fwd - 165 * ctl.brake * dt, -REVERSE_MAX);
+        }
+      }
+    }
+    if (this.boostT > 0 && fwd < cap) fwd += ACCEL * 0.9 * dt;
+
+    // drag + decay back to the cap when over it (e.g. boost just ended)
+    fwd *= Math.exp(-DRAG * dt * (ctl.throttle > 0 || this.boostT > 0 ? 0.25 : 1));
+    if (this.spinT > 0) fwd *= Math.exp(-2.4 * dt); // spinning sheds speed fast
+    if (fwd > cap) fwd += (cap - fwd) * Math.min(1, 6 * dt);
+
+    const range = Math.min(1,Math.abs(fwd)/(BASE_MAX_SPEED*this.engine*this.racer.stats.speed));
+    this.gear = fwd < -1 ? -1 : Math.min(6,1+Math.floor(range*5.2));
+    const rpm = this.boostT>0 ? 1 : .14 + .82*(this.gear===1 ? range*5.2 : .5+.5*(range*5.2%1));
+    this.rev += (rpm-this.rev)*Math.min(1,dt*13);
+    // lateral grip (drifting slides, grass/dirt slide a bit, air has none)
+    let gripRate = 9 * grip;
+    if (this.airborne) gripRate = 0.1;
+    else if (this.surface === SURF.ICE) gripRate = this.drift ? 1.45 : 2.6;
+    else if (this.drift) gripRate = (3.3+Math.max(0,-steer*this.drift.dir)*1.65) * grip;
+    else if (this.surface === SURF.GRASS) gripRate = 4.5;
+    else if (this.surface === SURF.DIRT) gripRate = 6;
+    if (this.wet && !this.airborne) gripRate *= .91;
+    lat *= Math.exp(-gripRate * dt);
+    // drifting flings you outward slightly
+    if (this.drift) lat -= this.drift.dir * 36 * dt;
+
+    this.pitch += (clamp((fwd - this.speed) / (dt * 320), -1, 1) - this.pitch) * 8 * dt;
+    this.roll += (clamp(lat / 125 - steer*speedMag/650, -1, 1) - this.roll) * 9 * dt;
+    this.speed = fwd;
+    this.distance += fwd*dt;
+    this.vx = cosH * fwd - sinH * lat;
+    this.vy = sinH * fwd + cosH * lat;
+    const prevX = this.x, prevY = this.y;
+    this.x += this.vx * dt;
+    this.y += this.vy * dt;
+
+    // barrier bounce: never enter a wall cell; reflect off the track-parallel
+    // barrier with some restitution and scrape losses
+    const lateral=track.samples[this.sampleIdx];
+    const side=Math.sign((this.y-lateral.y)*lateral.dx-(this.x-lateral.x)*lateral.dy);
+    if (track.surfaceAt(this.x, this.y,this.sampleIdx) === SURF.WALL ||
+        track.surfaceAt(this.x-side*lateral.dy*9,this.y+side*lateral.dx*9,this.sampleIdx)===SURF.WALL) {
+      const sm = track.samples[this.sampleIdx];
+      const px = -sm.dy, py = sm.dx; // lateral unit vector
+      const latOff = (this.x - sm.x) * px + (this.y - sm.y) * py;
+      const sgn = latOff >= 0 ? 1 : -1;
+      const nx = -px * sgn, ny = -py * sgn; // wall normal, toward centerline
+      const vn = this.vx * nx + this.vy * ny;
+      if (vn < 0) {
+        this.vx -= 1.22 * vn * nx;
+        this.vy -= 1.22 * vn * ny;
+        const along = this.vx * sm.dx + this.vy * sm.dy;
+        const tangent = Math.atan2(sm.dy, sm.dx) + (along < -10 ? Math.PI : 0);
+        this.heading += wrapAngle(tangent - this.heading) * (this.impactT ? 0.24 : 0.42);
+      }
+      const loss = Math.abs(vn) < 55 ? 0.98 : 0.84;
+      this.vx *= loss;
+      this.vy *= loss;
+      this.speed *= loss;
+      this.x = prevX + nx * 1.5;
+      this.y = prevY + ny * 1.5;
+      this.drift = null;
+      if (Math.abs(vn) > 30 && !this.impactT) this.events.push('wall');
+      this.impactT = 0.15;
+    }
+
+    // (item roll/use handling lives in the race scene — it needs positions
+    // and spawns world entities like pucks and oil slicks)
+
+    // way off the map? snap back onto the track
+    if (this.x < -120 || this.y < -120 || this.x > WORLD + 120 || this.y > WORLD + 120) {
+      this.recover(track);
+    }
+
+    // ---- progress / laps ----
+    // shortcuts/jumps can skip samples faster than the cheap local search
+    // tolerates, so widen it while off the asphalt racing line
+    const wide = this.airborne || this.surface === SURF.DIRT || this.surface === SURF.JUMP;
+    const prev = this.sampleIdx;
+    this.sampleIdx = nearestSampleIdx(track, this.x, this.y, prev, wide);
+    if (racing && !this.finished) {
+      if (this.circuit === this.lap && this.lap > 0 && Math.abs(this.sampleIdx - N_SAMPLES / 2) < 60) {
+        this.passedHalf = true;
+      }
+      if (prev > N_SAMPLES - 40 && this.sampleIdx < 40) {
+        this.circuit++;
+        if (this.circuit > this.lap && (!this.lap || this.passedHalf)) {
+          this.passedHalf = false;
+          this.lap++;
+          if (this.lap > 1) this.lapTimes.push(this.raceTime - this.lapStart);
+          this.lapStart = this.raceTime;
+          this.events.push(this.lap > 1 ? 'lap' : 'lap_first');
+        }
+      } else if (prev < 40 && this.sampleIdx > N_SAMPLES - 40) {
+        this.circuit--;
+      }
+    }
+
+    // wrong-way detection
+    const s = track.samples[this.sampleIdx];
+    const along = this.vx * s.dx + this.vy * s.dy;
+    if (racing && along < -25) this.wrongWayT += dt;
+    else this.wrongWayT = 0;
+  }
+
+  get totalProgress() {
+    return this.circuit * N_SAMPLES + this.sampleIdx;
+  }
+
+  recover(track) {
+    const s = track.samples[this.sampleIdx];
+    this.x = s.x;
+    this.y = s.y;
+    this.heading = Math.atan2(s.dy, s.dx);
+    this.vx = this.vy = this.speed = 0;
+    this.heave = this.heaveV = this.draft = 0;
+    this.zOff = this.z = this.vz = this.landT = this.hopT = this.boostT = 0;
+    this.steerVis = this.steering = this.pitch = this.roll = this.reverseHold = 0;
+    this.spinT = this.spinAngle = this.impactT = 0;
+    this.jumpCooldown = this.padCooldown = 0.6;
+    this.drift = null;
+    this.wrongWayT = 0;
+  }
+}
+
+// Karts vs solid decor (houses, trees, posts...): push out + reflect,
+// same flavor as the barrier bounce.
+export function resolveSolidCollisions(karts, solids) {
+  for (const k of karts) {
+    for (const s of solids) {
+      const R = s.radius + 10;
+      const dx = k.x - s.x, dy = k.y - s.y;
+      const d2 = dx * dx + dy * dy;
+      if (d2 >= R * R || d2 === 0) continue;
+      const d = Math.sqrt(d2);
+      const nx = dx / d, ny = dy / d;
+      k.x = s.x + nx * R;
+      k.y = s.y + ny * R;
+      const vn = k.vx * nx + k.vy * ny;
+      if (vn < 0) {
+        k.vx -= 1.4 * vn * nx;
+        k.vy -= 1.4 * vn * ny;
+        k.vx *= 0.8;
+        k.vy *= 0.8;
+        k.speed *= 0.8;
+        k.drift = null;
+        if (-vn > 40) k.events.push('wall');
+      }
+    }
+  }
+}
+
+// Pairwise circle collision: push apart, dampen, report impacts.
+export function resolveKartCollisions(karts) {
+  const hits = [];
+  const R = 19;
+  for (let i = 0; i < karts.length; i++) {
+    for (let j = i + 1; j < karts.length; j++) {
+      const a = karts[i], b = karts[j];
+      if (Math.abs(a.z+(a.roadHeight||0)-b.z-(b.roadHeight||0)) > 10) continue;
+      let dx = b.x - a.x, dy = b.y - a.y;
+      let d = Math.hypot(dx, dy);
+      if (d >= R || d === 0) continue;
+      dx /= d; dy /= d;
+      const push = (R - d) / 2;
+      a.x -= dx * push; a.y -= dy * push;
+      b.x += dx * push; b.y += dy * push;
+      const rel = (b.vx - a.vx) * dx + (b.vy - a.vy) * dy;
+      if (rel < 0) {
+        const imp = -rel * 0.55;
+        a.vx -= dx * imp; a.vy -= dy * imp;
+        b.vx += dx * imp; b.vy += dy * imp;
+        if (imp > 25) hits.push({ a, b, imp });
+      }
+    }
+  }
+  return hits;
+}

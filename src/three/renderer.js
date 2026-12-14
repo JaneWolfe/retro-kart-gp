@@ -1,4 +1,5 @@
 import {T,mesh,dispose,canvasTexture} from './geometry.js';
+import {Cockpit,mirror} from './cockpit.js';
 import {Car} from './car.js';
 import {world} from './world.js';
 import {RACERS,TRACKS} from '../game/data.js';
@@ -150,6 +151,7 @@ export class Renderer {
     this.webgl.shadowMap.type=T.PCFShadowMap;
     this.webgl.shadowMap.autoUpdate=false;
     this.camera=new T.PerspectiveCamera(56,1,1,4400);
+    this.cockpit=new Cockpit();
     this.scale=1;
     this.elapsed=0;
   }
@@ -239,7 +241,7 @@ export class Renderer {
       const view=views[i];
       const W=vertical?Math.floor(this.w/2):this.w,H=split&&!vertical?Math.floor(this.h/2):this.h;
       const x=i&&vertical?W:0,y=!i&&split&&!vertical?H:0;
-      w.setViewport(x,y,W,H);w.setScissor(x,y,W,H);
+      let drivingView=0;
       camera.aspect=W/H;
       camera.clearViewOffset();
       let focus=this.cars[0].root.position;
@@ -251,6 +253,11 @@ export class Renderer {
         const a=rear?k.heading+Math.PI:cam.angle;
         const z=track.elevationAt(k.x,k.y,k.sampleIdx);
         focus=this.cars[view.carIndex??i].root.position;
+        view.grade=track.samples[k.sampleIdx]?.grade||0;
+        if(view.number && !photo && !rear && !race.flyby && !view.hideMirror && race.mode!=='demo'){
+          race.karts.forEach((o,j)=>{this.cars[j].root.visible=true});
+          mirror(w,scene,view,this.cars,dome,z,low,x,y,W,H);
+        }
         const speed=clamp(k.speed/240,0,1);
         const dx=Math.cos(a),dz=Math.sin(a);
         camera.position.set(cam.x,cam.height,cam.y);
@@ -261,7 +268,8 @@ export class Renderer {
         }
         camera.fov=clamp(56+(race.calm?0:speed*5+cam.boost*6)+Math.max(0,1.2-W/H)*20,48,81);
         const look=track.elevationAt(k.x+dx*75,k.y+dz*75,k.sampleIdx);
-        camera.lookAt(k.x+dx*67,z+14+(look-z)*.58+k.z*.5,k.y+dz*67);
+        const lead=rear?0:cam.lead||0;
+        camera.lookAt(k.x+Math.cos(a+lead)*67,z+14+(look-z)*.58+k.z*.5,k.y+Math.sin(a+lead)*67);
         camera.rotateZ(rear?0:-cam.bank);
         if(race.flyby>0){
           camera.lookAt(cam.x+dx*190,13,cam.y+dz*190);
@@ -273,10 +281,21 @@ export class Renderer {
           camera.position.y+=6;
           camera.lookAt(k.x+dx*25,z+9+k.z*.6,k.y+dz*25);
         }
-        if(game.sky==='NIGHT'||view.tunnelT>.1){
+        if(!rear && !photo && !race.flyby && view.camMode>=3){
+          drivingView=view.camMode;
+          const yaw=k.heading+(cam.lead||0)*.65, lift=drivingView===4?15:12;
+          const slope=view.grade;
+          const dir=drivingView===4?1:9;
+          camera.position.set(k.x+dir*Math.cos(k.heading),z+lift+k.z+dir*slope+(race.calm?0:k.heave*.45),k.y+dir*Math.sin(k.heading));
+          camera.lookAt(k.x+Math.cos(yaw)*105,camera.position.y+98*slope-8+(race.calm?0:k.pitch*1.9),k.y+Math.sin(yaw)*105);
+          camera.rotateZ(-cam.bank);
+          camera.fov=68+Math.max(0,1-W/H)*20+cam.boost*3;
+        }
+        if(game.sky==='NIGHT'||(game.sky==='CYCLE'&&Math.cos(t*Math.PI/66)<.16)||view.tunnelT>.1||weather==='RAIN'){
           this.headlamp.visible=true;
-          this.headlamp.position.set(k.x+Math.cos(k.heading)*18,z+13,k.y+Math.sin(k.heading)*18);
-          this.headlamp.target.position.set(k.x+Math.cos(k.heading)*77,z,k.y+Math.sin(k.heading)*77);
+          this.headlamp.intensity=drivingView ? 8500 : weather==='RAIN'?21000:33000;
+          this.headlamp.position.set(k.x+Math.cos(k.heading)*18,z+13+k.z,k.y+Math.sin(k.heading)*18);
+          this.headlamp.target.position.set(k.x+Math.cos(k.heading)*77,z+view.grade*77,k.y+Math.sin(k.heading)*77);
         }
         if(photo){
           camera.position.copy(photo.position);
@@ -286,7 +305,7 @@ export class Renderer {
         }
         race.karts.forEach((o,j)=>{
           const bx=o.x-k.x,bz=o.y-k.y;
-          this.cars[j].root.visible=!!photo||o===k||bx*dx+bz*dz>-16||Math.abs(bz*dx-bx*dz)>21;
+          this.cars[j].root.visible=o===k?!drivingView:!!photo||bx*dx+bz*dz>-16||Math.abs(bz*dx-bx*dz)>21;
         });
       }else{
         const portrait=W/H<1;
@@ -319,7 +338,9 @@ export class Renderer {
         sun.position.set(focus.x-230,focus.y+490,focus.z+250);
         w.shadowMap.needsUpdate=true;
       }
+      w.setViewport(x,y,W,H);w.setScissor(x,y,W,H);
       w.render(scene,camera);
+      if(drivingView)this.cockpit.draw(w,W/H,view.player,this.cars[i].paint.color,drivingView===4);
     }
     w.setScissorTest(false);
     if(photo?.save){

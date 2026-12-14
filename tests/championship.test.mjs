@@ -11,8 +11,8 @@ const results = order => order.map(i => ({
   bestLap: 55, lapTimes: [55, 58],
 }));
 
-test('any track can open the cup and all seven layouts are distinct and closed', () => {
-  assert.equal(TRACKS.length,7);
+test('any track can open the cup and all eleven layouts are distinct and closed', () => {
+  assert.equal(TRACKS.length,11);
   assert.equal(RACERS.length, 8);
   assert.equal(PAINTS.length, 8);
   const lengths = new Set();
@@ -31,7 +31,7 @@ test('any track can open the cup and all seven layouts are distinct and closed',
 });
 
 test('cup points follow driver IDs, then wins and most recent finish break ties', () => {
-  const cup = new Championship(1);
+  const cup = new Championship([1,2,3,4,5,6,0]);
   cup.score(results([0,1,2,3]));
   assert.equal(cup.next.id,'powder');
   cup.score(results([1,0,3,2]));
@@ -64,12 +64,12 @@ test('career records persist by circuit and mode, and only completed cups award 
     career.finish(TRACKS[0],rows,'gp',null);
     const { records, medals, laps, wins, races } = new Career().stats;
     assert.deepEqual(medals,[1,0,0]);
-    assert.equal(laps,18);
-    assert.equal(wins,8);
-    assert.equal(races,8);
+    assert.equal(laps,(TRACKS.length+2)*2);
+    assert.equal(wins,TRACKS.length+1);
+    assert.equal(races,TRACKS.length+1);
     assert.equal(records['sunset-tt'].time,61);
     assert.equal(records['sunset-race'].time,55);
-    assert.equal(Object.keys(records).length,8);
+    assert.equal(Object.keys(records).length,TRACKS.length+1);
   } finally { delete globalThis.localStorage; }
 });
 

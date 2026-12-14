@@ -1,3 +1,19 @@
+# Championship 2.0
+
+## AX checkpoint before AY
+
+- Passed all 38 tests. In headless Chrome on the development Mac, captured
+  85 frames per circuit, discarding 16 warmup frames. All eleven averaged
+  about 60 fps with p95 about 17 ms. These are short measurements, not a
+  guarantee on other devices. WebGL frame samples changed on every route.
+- Inspected all eleven grids across five camera modes including stacked
+  844x390, portrait 390x844 and 1280x800 side-by-side. Corrected a missing
+  body triangle, glare in the bonnet view and mirror spill between views.
+  Repeated the performance and screenshot pass after the corrections.
+- Checked 33,070 centreline and shortcut points across standard and mirrored
+  layouts for height, wall and solid conflicts. Inspected Sunset's last turn,
+  Neon's lower deck, Gale at night, the tunnel, a ramp and a foundry crest.
+
 # Championship Edition
 
 ## AR checks

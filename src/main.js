@@ -11,14 +11,19 @@ import { Career, Championship } from './game/career.js';
 import { RaceScene } from './game/race.js';
 import { GhostBook } from './game/ghost.js';
 
-const PREFS_KEY = 'retro-kart-championship-prefs';
+import {readSave,writeSave} from './engine/storage.js';
+const PREFS_KEY = 'retro-kart-2-prefs';
+const validPrefs=p=>p && [50,100,150,200].includes(p.engine) && [1,3,5].includes(p.laps)
+  && p.paint && typeof p.paint==='object' && Array.isArray(p.customCup)
+  && p.customCup.every(i=>Number.isInteger(i)&&TRACKS[i]) && p.customCup.length<=TRACKS.length
+  && [p.musicVol,p.sfxVol].every(v=>Number.isFinite(v) && v>=0 && v<=1);
 
 const game = {
   display: {mode:'wide',toggleFullscreen(){document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen?.()}},
   prefs: {
     displayMode: 'wide', quality:'AUTO', musicVol: 0.7, sfxVol: 0.8, muted: false,
     difficulty: 'NORMAL', engine:100, mirror:false, customCup:[], laps: 3, reducedMotion: false,
-    sky: 'AUTO', weather: 'AUTO', paint: {},
+    sky: 'AUTO', weather: 'AUTO', paint: {}, kit:{}, liveMirror:true,
   },
   scene: null,
   debug: false,
@@ -97,13 +102,11 @@ const game = {
   },
 
   loadPrefs() {
-    try {
-      Object.assign(this.prefs, JSON.parse(localStorage.getItem(PREFS_KEY)) || {});
-    } catch {}
+    Object.assign(this.prefs,readSave(PREFS_KEY,validPrefs)||{});
   },
 
   savePrefs() {
-    try { localStorage.setItem(PREFS_KEY, JSON.stringify(this.prefs)); } catch {}
+    if(!writeSave(PREFS_KEY,this.prefs,validPrefs))this.toast('SETTINGS - SESSION ONLY');
   },
 
   applyPrefs() {
@@ -144,6 +147,20 @@ async function init() {
   game.display.mode=game.prefs.displayMode;
   game.renderer=new Renderer(document.getElementById('world'));
   game.ui=new Interface(game);
+  const canvas=game.renderer.webgl.domElement;
+  canvas.addEventListener('webglcontextlost',e=>{
+    e.preventDefault();
+    game.suspended=true;
+    if(game.scene instanceof RaceScene)game.scene.paused=true;
+    audio.engineUpdate(0,{});
+    window.showFailure('Graphics interrupted. Waiting for recovery...');
+  });
+  canvas.addEventListener('webglcontextrestored',()=>{
+    game.renderer.key=null;
+    game.suspended=false;
+    last=performance.now();
+  });
+  document.getElementById('stage').textContent='Preparing the circuit...';
   input.init();
   input.onFirstInteraction = () => {
     audio.unlock();
@@ -185,7 +202,24 @@ let acc = 0;
 let fpsAvg = 60;
 
 function loop(now) {
+  if(!game.suspended){
+    try { frame(now); }
+    catch(error){
+      console.error(error);
+      if(game.retried){
+        window.showFailure('Unable to render. Retry or open Championship 1.0.');
+        return;
+      }
+      game.retried=true;
+      game.prefs.quality='LOW';
+      game.renderer.key=null;
+      game.quitToMenu();
+    }
+  }
   requestAnimationFrame(loop);
+}
+
+function frame(now){
   let dt = (now - last) / 1000;
   last = now;
   if (dt > 0.25) dt = 0.25; // tab was hidden; don't catapult the simulation
@@ -211,5 +245,5 @@ function loop(now) {
 
 init().catch(error=>{
   console.error(error);
-  document.getElementById('loading').textContent='3D unavailable. Enable WebGL 2 or open the GT milestone.';
+  window.showFailure('Could not start 3D. Check WebGL 2 and retry.');
 });

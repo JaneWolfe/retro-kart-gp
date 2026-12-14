@@ -16,6 +16,8 @@ export const CAMERA_MODES = [
   { name: 'NEAR', back: 78, height: 28 },
   { name: 'FAR', back: 109, height: 43 },
   { name: 'HIGH', back: 135, height: 65 },
+  { name: 'BONNET', back: 78, height: 28 },
+  { name: 'COCKPIT', back: 78, height: 28 },
 ];
 export const PAUSE_ITEMS = ['RESUME', 'PHOTO MODE', 'RESTART', 'QUIT TO MENU'];
 export const ENGINE_SCALE = {50:.74, 100:1, 150:1.15, 200:1.32};
@@ -78,7 +80,7 @@ export class RaceScene {
     this.passCooldown = 0;
     this.ai = new Map();
     this.views = this.karts.filter(k => k.isPlayer).map((player, i) => ({
-      player, number: i + 1, rear:false, camMode: 0, tunnelT: 0, messageT: 0, lapPopupT: 0,
+      player, number: i + 1, rear:false, camMode: 0, hideMirror:!game.prefs.liveMirror, tunnelT: 0, messageT: 0, lapPopupT: 0,
       cam: { angle: player.heading, bank: 0, boost: 0 },
     }));
     this.karts.slice(this.views.length).forEach((k, i) => {
@@ -158,6 +160,7 @@ export class RaceScene {
       return;
     }
     for (const view of this.views) {
+      if(input.justPressed(view.number===1?'mirrorView':'p2mirrorView'))view.hideMirror=!view.hideMirror;
       if(!this.flyby && input.justPressed(view.number===1?'rear':'p2rear'))view.rear=!view.rear;
       if (input.justPressed(view.number === 1 ? 'camera' : 'p2camera')) {
         view.camMode = (view.camMode + 1) % CAMERA_MODES.length;
@@ -189,7 +192,7 @@ export class RaceScene {
       if (this.countdownT <= 0) {
         this.phase = 'racing';
         audio.sfx('go');
-        audio.playMusic(this.track.id === 'sunset' ? 'race' : this.track.id);
+        audio.playMusic(['sunset','sakura','wind','forge','orbit'].includes(this.track.id) ? 'race' : this.track.id);
         for(const v of this.views){
           const launch=v.launch && v.gas;
           if(launch){v.player.boostT=1.1;audio.sfx('boost')}
@@ -218,6 +221,10 @@ export class RaceScene {
       if (ctl.useItem && !kart.finished && this.itemsEnabled && kart.spinT <= 0) this.tryUseItem(kart);
       if(racing && this.itemsEnabled)updateDraft(kart,this.karts,dt);
       kart.wet=this.weather==='RAIN' && !this.playerInTunnel(kart) && this.mode!=='tt';
+      kart.puddle=kart.wet && !!this.track.puddles?.some(p=>{
+        const x=kart.x-p.x,y=kart.y-p.y;
+        return ((x*p.dx+y*p.dy)/p.length)**2+((y*p.dx-x*p.dy)/p.width)**2<1;
+      });
       kart.update(dt, ctl, this.track, racing);
       // item roulette resolves here (needs positions for the weighting)
       if (kart.itemRoll > 0) {
@@ -369,6 +376,7 @@ export class RaceScene {
     }
     // continuous particles (reduced motion: far fewer)
     const pRate = this.calm ? 0.15 : 1;
+    if (kart.puddle && kart.speed>45 && !this.calm)this.emitDust(kart);
     if (kart.drift && Math.random() < 0.6 * pRate) this.emitDriftSmoke(kart);
     const snow = this.track.id === 'powder';
     const wet = this.weather === 'RAIN';
@@ -561,12 +569,12 @@ export class RaceScene {
     view.tunnelT = clamp(view.tunnelT + (this.playerInTunnel(k) ? 5 : -5) * dt, 0, 1);
     // reduced motion: camera tracks tighter, less swing
     const speed = clamp(k.speed / 225, 0, 1);
-    const ahead = this.track.samples?.[(k.sampleIdx + 22) % N_SAMPLES];
+    const ahead = this.track.samples?.[(k.sampleIdx + 15 + Math.round(speed*15)) % N_SAMPLES];
     const curve = ahead ? wrapAngle(Math.atan2(ahead.y-k.y, ahead.x-k.x)-k.heading) : 0;
     const path = k.heading + Math.sin(curve);
     const travel = k.speed > 30 ? Math.atan2(k.vy,k.vx) : k.heading;
     const aim = this.calm || !ahead ? k.heading : angleLerp(
-      angleLerp(k.heading,travel,k.drift ? .55 : .18), path, speed*.24);
+      angleLerp(k.heading,travel,k.drift ? .55 : .18), path, speed*.32);
     cam.angle = angleLerp(cam.angle, aim, damp(this.calm ? 11 : 7.5, dt));
     const lean = this.calm ? 0 : clamp(k.steerVis, -1, 1) * speed * 0.032;
     const road = this.track.samples?.[k.sampleIdx];
@@ -579,16 +587,18 @@ export class RaceScene {
       const gate = this.track.samples[5];
       cam.angle = angleLerp(k.heading, Math.atan2(gate.y - k.y, gate.x - k.x), intro);
     }
-    cam.back = mode.back + 10 * cam.boost + (this.calm ? 0 : speed * 6) + 46 * intro;
+    const impact=this.calm?0:(k.impactT||0)*Math.sin((this.time||0)*65);
+    cam.back = mode.back + 10*cam.boost + (this.calm?0:speed*8+(k.load||0)*5) + 46*intro;
+    cam.lead=this.calm?0:clamp(Math.sin(curve)*speed*.18,-.12,.12);
     const dx=Math.cos(cam.angle),dy=Math.sin(cam.angle);
     const limit=this.track.cameraClearance?.(k.x,k.y,dx,dy,cam.back) ?? cam.back;
     cam.arm=Math.min(limit,(cam.arm??limit)+dt*140);
-    cam.x = k.x - dx * cam.arm;
-    cam.y = k.y - dy * cam.arm;
+    cam.x = k.x - dx * cam.arm - dy*impact*7;
+    cam.y = k.y - dy * cam.arm + dx*impact*7;
     const ground = this.track.elevationAt?.(k.x,k.y,k.sampleIdx) || 0;
     const behind = this.track.elevationAt?.(cam.x,cam.y,k.sampleIdx) || 0;
     cam.height = mode.height + 38 * intro + Math.max(behind,ground-10) + (k.z || 0)*.67
-      + (this.calm ? 0 : (k.heave||0)*.48);
+      + (this.calm ? 0 : (k.heave||0)*.57+impact*8);
     if (this.flyby > 0) {
       const f = 1 - this.flyby / 2.6;
       const idx = Math.floor(16 + f * 93);
