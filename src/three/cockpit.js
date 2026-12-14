@@ -1,3 +1,4 @@
+import {rollCamera} from './skyway.js';
 import {T,mesh,canvasTexture} from './geometry.js';
 
 // A separate near pass keeps the dash in frame across split layouts and different body styles.
@@ -70,7 +71,7 @@ export class Cockpit {
 }
 
 // Copy only a narrow rear frustum, before drawing the main viewport over it.
-export function mirror(w,scene,view,cars,dome,z,low,x,y,viewportWidth,viewportHeight){
+export function mirror(w,scene,view,cars,dome,z,low,x,y,viewportWidth,viewportHeight,track){
   const k=view.player;
   const buffer=view.mirror??=document.createElement('canvas');
   const width=Math.min(low?240:420,viewportWidth,viewportHeight*4);
@@ -80,6 +81,7 @@ export function mirror(w,scene,view,cars,dome,z,low,x,y,viewportWidth,viewportHe
   const dx=Math.cos(k.heading),dz=Math.sin(k.heading);
   cam.position.set(k.x-dx*18,z+19+k.z,k.y-dz*18);
   cam.lookAt(k.x-dx*104,z+10+k.z-85*view.grade,k.y-dz*104);
+  if(track.skyway)rollCamera(track,cam,k);
   dome.position.copy(cam.position);
   const hero=cars[view.number-1];
   hero.root.visible=false;

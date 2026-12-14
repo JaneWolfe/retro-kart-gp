@@ -1,4 +1,13 @@
-# Retro Kart GP 3D: Championship Edition
+# Retro Kart GP 3D: Skybreak GP
+
+## Skybreak GP
+
+- Faster racing, manual jumps, airborne steering and landing boosts on all 14 tracks.
+- Skybreak Cup: Halo Heights, Solar Straits and Nova Rush. Each combines gravity
+  tunnels, moving hazards, shifting decks, boost rings and a two-gap Sky Cut.
+- Automatic fall recovery, four Free Practice starts, mirrored courses, split
+  screen, AI, race replays and separate records for this release.
+- Standalone offline launch alongside the preserved Championship 2.0 file.
 
 ## AS to BB: Championship Edition 2.0
 

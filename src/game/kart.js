@@ -4,12 +4,12 @@
 import { clamp, wrapAngle, TAU } from '../engine/math.js';
 import { nearestSampleIdx, N_SAMPLES, SURF, WORLD } from './track.js';
 
-const BASE_MAX_SPEED = 230;   // world units / s
-const ACCEL = 216;
+const BASE_MAX_SPEED = 280;   // world units / s
+const ACCEL = 255;
 const BRAKE = 420;
 const REVERSE_MAX = 70;
 const DRAG = 1.1;             // exponential drag rate
-const TURN_RATE = 2.3;        // rad/s at full lock
+const TURN_RATE = 2.65;        // rad/s at full lock
 const GRAVITY = 520;          // u/s^2 while airborne (ramp jumps)
 const DIRT_SPEED = 0.9;       // dirt shortcut speed-cap factor
 const GRASS_SPEED = 0.45;
@@ -34,6 +34,14 @@ export class Kart {
     this.z = 0;              // airborne height (ramp jumps)
     this.vz = 0;
     this.jumpCooldown = 0;
+    this.trick = this.trickAngle = this.tricks = this.fallT = this.falls = 0;
+    this.trickCooldown=0;
+    this.rings=0;
+    this.collected=new Set();
+    this.safeIdx=sampleIdx;
+    this.recoveryT=0;
+    this.hazardT=0;
+    this.ride=null;
     this.drift = null;       // { dir, charge, level }
     this.boostT = 0;
     this.padCooldown = 0;
@@ -81,7 +89,7 @@ export class Kart {
 
   // Spin out (puck/oil hit). Returns false if shielded or recently spun.
   spinOut() {
-    if (this.spinT > 0 || this.spinCooldown > 0 || this.airborne) return false;
+    if (this.fallT || this.recoveryT || this.spinT > 0 || this.spinCooldown > 0 || this.airborne) return false;
     if (this.shield) {
       this.shield = false;
       this.events.push('shield_pop');
@@ -100,7 +108,24 @@ export class Kart {
     this.events.length = 0;
     const grip = this.racer.stats.grip;
 
-    if (ctl.recover) this.recover(track);
+    if(this.fallT>0){
+      this.raceTime+=dt;
+      this.fallT+=dt;
+      this.z=-300*this.fallT**2;
+      if(this.fallT>=.94){
+        this.recover(track);
+        this.events.push('respawn');
+      }
+      return;
+    }
+    if (ctl.recover && racing && !this.recoveryT) this.recover(track);
+    this.trickCooldown=Math.max(0,this.trickCooldown-dt);
+    this.hazardT=Math.max(0,this.hazardT-dt);
+    this.recoveryT=Math.max(0,this.recoveryT-dt);
+    if(this.ride && !this.airborne){
+      const {dx,dy,shift}=track.carry(this.ride,this.rideOffset);
+      this.x+=dx;this.y+=dy;this.rideOffset=shift;
+    }
     this.impactT = Math.max(0, this.impactT - dt);
     this.throttle = ctl.throttle || 0;
     this.braking = ctl.brake > 0;
@@ -130,6 +155,16 @@ export class Kart {
     }
     if (racing) this.raceTime += dt;
 
+    // One spin per flight. Its remaining time follows the ballistic arc.
+    if(racing && ctl.jump && this.spinT<=0){
+      if(this.airborne && this.z>6 && this.vz>-60 && !this.trick && this.trickCooldown<=0){
+        this.trick=1;
+        this.trickDuration=(this.vz+Math.sqrt(this.vz**2+2*GRAVITY*this.z))/GRAVITY;
+        this.events.push('trick');
+      }else if(!this.airborne && this.jumpCooldown<=0 && this.speed>18){
+        this.launch(track.inside?.(this.sampleIdx)?116:186,.83);
+      }
+    }
     // ---- airborne arc (ramp jumps) ----
     if (this.z > 0 || this.vz !== 0) {
       this.z += this.vz * dt;
@@ -139,7 +174,14 @@ export class Kart {
         this.z = 0;
         this.vz = 0;
         this.landT = 0.21;
+        if(this.trick){
+          this.trick=this.trickAngle=0;
+          this.pendingTrick=true;
+        }
         this.events.push('land');
+      }else if(this.trick){
+        this.trick=Math.max(.0001,this.trick-dt/this.trickDuration);
+        this.trickAngle=TAU*(1-this.trick);
       }
     }
 
@@ -159,13 +201,13 @@ export class Kart {
     if (this.surface === SURF.JUMP && !this.airborne && this.jumpCooldown <= 0 && racing) {
       const sp = Math.hypot(this.vx, this.vy);
       if (sp > BASE_MAX_SPEED * 0.3) {
-        this.vz = 110 + sp * 0.42;
-        this.z = 0.01;
-        this.jumpCooldown = 0.5;
-        this.drift = null;
-        this.hopT = 0;
-        this.zOff = 0;
-        this.events.push('jump');
+        if(track.skyway){
+          // A magnetic kicker gives slow classes enough carry for a full gap.
+          const floor=track.locate(this.x,this.y,this.sampleIdx).road===track.cut?284:222;
+          if(sp<floor){this.vx*=floor/sp;this.vy*=floor/sp}
+          this.boostT=Math.max(this.boostT,.9);
+          this.launch(222,.98);
+        }else this.launch(Math.min(240,110+sp*.42),.5);
       }
     }
 
@@ -204,12 +246,16 @@ export class Kart {
     const steer = this.isPlayer ? this.steering : ctl.steer;
     const speedFactor = (1 + .46*Math.max(0,this.engine-1)) * clamp(speedMag / 55, 0, 1) * (1 - clamp(speedMag / (BASE_MAX_SPEED * 1.4), 0, 1) * 0.35);
     if (this.airborne) {
-      // heading locked in the air
+      const yaw=steer*dt*1.27;
+      this.heading+=yaw;
+      const vx=this.vx,vy=this.vy;
+      this.vx=vx*Math.cos(yaw)-vy*Math.sin(yaw);
+      this.vy=vx*Math.sin(yaw)+vy*Math.cos(yaw);
     } else if (this.drift) {
       const d = this.drift.dir;
       // Countersteer opens the radius without cancelling a charged slide.
       const turn = d * (1.10 + 0.66 * clamp(steer * d, -1, 1));
-      this.heading += turn * TURN_RATE * 0.78 * speedFactor * dt;
+      this.heading += turn * TURN_RATE * 0.68 * speedFactor * dt;
     } else {
       const rev = this.speed < -5 ? -1 : 1;
       const traction = (this.surface === SURF.ICE ? .72 : 1) * (1-this.load*.095) *
@@ -253,7 +299,7 @@ export class Kart {
     // drag + decay back to the cap when over it (e.g. boost just ended)
     fwd *= Math.exp(-DRAG * dt * (ctl.throttle > 0 || this.boostT > 0 ? 0.25 : 1));
     if (this.spinT > 0) fwd *= Math.exp(-2.4 * dt); // spinning sheds speed fast
-    if (fwd > cap) fwd += (cap - fwd) * Math.min(1, 6 * dt);
+    if (fwd > cap && !this.airborne) fwd += (cap - fwd) * Math.min(1, 6 * dt);
 
     const range = Math.min(1,Math.abs(fwd)/(BASE_MAX_SPEED*this.engine*this.racer.stats.speed));
     this.gear = fwd < -1 ? -1 : Math.min(6,1+Math.floor(range*5.2));
@@ -324,7 +370,8 @@ export class Kart {
     // and spawns world entities like pucks and oil slicks)
 
     // way off the map? snap back onto the track
-    if (this.x < -120 || this.y < -120 || this.x > WORLD + 120 || this.y > WORLD + 120) {
+    const size=track.size||WORLD;
+    if (this.x < -120 || this.y < -120 || this.x > size + 120 || this.y > size + 120) {
       this.recover(track);
     }
 
@@ -333,7 +380,51 @@ export class Kart {
     // tolerates, so widen it while off the asphalt racing line
     const wide = this.airborne || this.surface === SURF.DIRT || this.surface === SURF.JUMP;
     const prev = this.sampleIdx;
-    this.sampleIdx = nearestSampleIdx(track, this.x, this.y, prev, wide);
+    if(track.skyway){
+      const hit=track.locate(this.x,this.y,prev);
+      this.sampleIdx=hit.index;
+      if(racing && this.airborne && this.speed>0){
+        for(const ring of track.rings){
+          if(this.collected.has(ring.idx))continue;
+          const dx=this.x-ring.x,dy=this.y-ring.y;
+          if(Math.abs(dx*ring.dx+dy*ring.dy)>6 || Math.hypot(dy*ring.dx-dx*ring.dy,this.z-41)>30)continue;
+          this.collected.add(ring.idx);
+          this.rings++;
+          this.boostT=Math.max(this.boostT,1.34);
+          this.events.push('ring');
+        }
+      }
+      if(hit.road===track.cut && hit.u>18 && hit.u<122){
+        this.onCut=true;
+      }else if(this.onCut && hit.index>=track.cut.exit-20 && !this.airborne){
+        this.onCut=false;
+        this.boostT=Math.max(this.boostT,1.05);
+        this.events.push('sky_cut');
+      }else if(hit.road!==track.cut && hit.index<track.cut.entry+20)this.onCut=false;
+      this.ride=!this.airborne && hit.section?.travel ? hit.section : null;
+      this.rideOffset=hit.offset;
+      if(!this.airborne && hit.voided && racing){
+        this.fallT=dt;
+        this.onCut=false;
+        this.falls++;
+        this.vx=this.vy=this.speed=0;
+        this.pendingTrick=false;
+        this.events.length=0;
+        this.events.push('fall');
+        return;
+      }
+      // Rejoin before the fork or crossing, never beyond an obstacle.
+      if(hit.road===track.route && !this.airborne && hit.fenced && !hit.section){
+        this.safeIdx=hit.index;
+      }
+    }else this.sampleIdx = nearestSampleIdx(track, this.x, this.y, prev, wide);
+    if(this.pendingTrick){
+      this.pendingTrick=false;
+      this.tricks++;
+      this.trickCooldown=1.25;
+      this.boostT=Math.max(this.boostT,.76);
+      this.events.push('trick_land');
+    }
     if (racing && !this.finished) {
       if (this.circuit === this.lap && this.lap > 0 && Math.abs(this.sampleIdx - N_SAMPLES / 2) < 60) {
         this.passedHalf = true;
@@ -343,6 +434,7 @@ export class Kart {
         if (this.circuit > this.lap && (!this.lap || this.passedHalf)) {
           this.passedHalf = false;
           this.lap++;
+          this.collected.clear();
           if (this.lap > 1) this.lapTimes.push(this.raceTime - this.lapStart);
           this.lapStart = this.raceTime;
           this.events.push(this.lap > 1 ? 'lap' : 'lap_first');
@@ -363,7 +455,22 @@ export class Kart {
     return this.circuit * N_SAMPLES + this.sampleIdx;
   }
 
+  launch(velocity,cooldown){
+    this.vz=velocity;
+    this.z=.01;
+    this.jumpCooldown=cooldown;
+    this.drift=this.ride=null;
+    this.hopT=this.zOff=0;
+    this.events.push('jump');
+  }
+
   recover(track) {
+    if(track.skyway)this.sampleIdx=this.safeIdx;
+    this.fallT=this.trick=this.trickAngle=0;
+    this.onCut=false;
+    this.pendingTrick=false;
+    this.ride=null;
+    this.recoveryT=1.4;
     const s = track.samples[this.sampleIdx];
     this.x = s.x;
     this.y = s.y;
@@ -413,6 +520,7 @@ export function resolveKartCollisions(karts) {
   for (let i = 0; i < karts.length; i++) {
     for (let j = i + 1; j < karts.length; j++) {
       const a = karts[i], b = karts[j];
+      if (a.fallT||b.fallT||a.recoveryT||b.recoveryT)continue;
       if (Math.abs(a.z+(a.roadHeight||0)-b.z-(b.roadHeight||0)) > 10) continue;
       let dx = b.x - a.x, dy = b.y - a.y;
       let d = Math.hypot(dx, dy);

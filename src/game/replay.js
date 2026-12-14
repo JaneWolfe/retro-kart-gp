@@ -4,7 +4,7 @@ import {angleLerp} from '../engine/math.js';
 const capacity=240;
 const CAMERAS=['AUTO','CHASE','TRACKSIDE','AERIAL','FRONT'];
 const fields=['x','y','z','zOff','heading','spinAngle','sampleIdx','steering','speed',
-  'distance','roll','pitch','heave','vz','braking','shield','boostT','surface'];
+  'trickAngle','fallT','recoveryT','distance','roll','pitch','heave','vz','braking','shield','boostT','surface'];
 
 export class FinishTape {
   constructor(full=false){
@@ -30,7 +30,7 @@ export class FinishTape {
     const frame=this.frames[this.next]??={karts:[],particles:[],trails:[],time:0};
     frame.time=race.time;
     frame.weather=race.weather;
-    frame.obstacles=race.obstacles?.map(({x,y,cooldown})=>({x,y,cooldown}));
+    frame.obstacles=race.track?.skyway ? [] : race.obstacles?.map(({x,y,cooldown})=>({x,y,cooldown}));
     race.karts.forEach((k,i)=>{
       const pose=frame.karts[i]??={racer:k.racer};
       for(const key of fields)pose[key]=k[key];
@@ -65,6 +65,7 @@ export class FinishTape {
       const q=next.karts[i];
       if(Math.hypot(q.x-k.x,q.y-k.y)>100)return k;
       const pose=blend(k,q,['x','y','z','zOff','distance','roll','pitch','heave','steering']);
+      pose.trickAngle=angleLerp(k.trickAngle||0,q.trickAngle||0,mix);
       pose.heading=angleLerp(k.heading,q.heading,mix);
       return pose;
     });

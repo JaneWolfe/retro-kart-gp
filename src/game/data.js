@@ -68,6 +68,12 @@ export const DIFFICULTY_TUNING = {
   HARD: { skill: 0.985, rubberGain: 0.0006, rubberMin: 0.97, rubberMax: 1.13 },
 };
 
+export const SKY_ROUTES = [
+  {id:'halo',name:'HALO HEIGHTS',sky:'DAY',color:'#16c6e3',trim:0x06cbea,accent:0xff5347},
+  {id:'sol',name:'SOLAR STRAITS',sky:'DUSK',color:'#ff7846',trim:0xff642b,accent:0xffdc35},
+  {id:'nova',name:'NOVA RUSH',sky:'NIGHT',color:'#ef57a6',trim:0xe93392,accent:0x4cfff2},
+].map(r=>({...r,weather:'CLEAR',skyway:true}));
+
 export const TRACKS = [
   { id: 'sunset', name: 'SUNSET LOOP GP', sky: 'DUSK', weather: 'CLEAR', color: '#ffbe59' },
   { id: 'neon', name: 'NEON HARBOR', sky: 'NIGHT', weather: 'RAIN', color: '#57ffea' },
@@ -88,6 +94,7 @@ export const TRACKS = [
     turf:'#514454',trim:0xff6229,portal:'FURNACE 04',hill:0x653949,peak:0xe85633,water:'#f34915',foliage:0x733945,leaf:0xee6b32},
   {id:'orbit',name:'ORBIT PARK',sky:'DUSK',weather:'CLEAR',color:'#5cf0ee',
     turf:'#549089',trim:0x30bdbd,portal:'SECTOR 09',hill:0x494d87,peak:0xabbafa,water:'#3b65cd'},
+  ...SKY_ROUTES,
 ];
 
 export const MODES = {

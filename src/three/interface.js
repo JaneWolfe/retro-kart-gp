@@ -1,7 +1,7 @@
 import {input} from '../engine/input.js';
 import {clamp,formatTime} from '../engine/math.js';
 import {CUPS,ACHIEVEMENTS} from '../game/career.js';
-import {RaceScene,PAUSE_ITEMS} from '../game/race.js';
+import {RaceScene} from '../game/race.js';
 import {MenuScene,ModeSelectScene,SelectScene,TrackSelectScene,CupSelectScene,OptionsScene,ControlsScene,CreditsScene,CupScene,CareerScene,MENU_ITEMS,CONTROL_ROWS} from '../game/scenes.js';
 import {RACERS,TRACKS,PAINTS,MODES} from '../game/data.js';
 
@@ -15,7 +15,7 @@ export class Interface {
     this.game=game;
     this.canvas=document.getElementById('hud');
     this.ctx=this.canvas.getContext('2d');
-    this.classic=document.getElementById('classic');
+    this.archive=document.getElementById('archive');
     this.rear=[1,2].map(i=>{
       const button=document.getElementById('rear'+i);
       button.addEventListener('click',()=>{
@@ -83,16 +83,14 @@ export class Interface {
       this.canvas.width=W*ratio;this.canvas.height=H*ratio;
     }
     document.getElementById('loading').hidden=true;
-    this.classic.hidden=!(s instanceof MenuScene);
-    document.getElementById('edition').hidden=this.classic.hidden;
-    document.getElementById('previous').hidden=this.classic.hidden;
-    document.getElementById('tour').hidden=this.classic.hidden;
+    this.archive.hidden=!(s instanceof MenuScene);
     this.rear.forEach((b,i)=>{
       const active=s instanceof RaceScene && !s.paused && !s.flyby && s.mode!=='demo' && !!s.views[i];
       if(b.hidden===active)b.hidden=!active;
       if(!active)return;
       const w=s.vertical?W/2:W,h=s.split&&!s.vertical?H/2:H;
       const scale=Math.min(1.4,w/490,h/365);
+      b.style.minHeight=Math.min(32,Math.max(24,40*scale))+'px';
       b.style.right=((s.vertical&&!i?w:0)+14*scale)+'px';
       b.style.top=((s.split&&!s.vertical&&i?h:0)+82*scale)+'px';
       const rear=s.views[i].rear;
@@ -136,17 +134,19 @@ export class Interface {
       if(s.paused){
         this.hits=[];
         c.fillStyle='#07132ebf';c.fillRect(0,0,W,H);
-        const scale=Math.min(W/380,H/360,1.3);
+        const extra=s.sectors.length*28;
+        const scale=Math.min(W/380,H/(360+2*extra),1.3);
         c.save();c.translate(W/2,H/2);c.scale(scale,scale);
-        this.text('PAUSED',0,-105,45,'white','center',300,true);
-        PAUSE_ITEMS.forEach((label,i)=>this.button(label,-150,-65+56*i,300,50,()=>{s.pauseSel=i;next()},s.pauseSel===i));
+        this.text('PAUSED',0,-105-extra,45,'white','center',300,true);
+        s.pauseItems.forEach((label,i)=>this.button(label,-150,-65-extra+56*i,300,50,
+          ()=>{s.pauseSel=i;next()},s.pauseSel===i,s.sectors[i-3]?String(i-2):''));
         c.restore();
       }else if(s.mode!=='demo'){
         const n=Math.min(42,W*.08,H*.12);
         if(!s.flyby){
           const cockpit=s.views.some(v=>v.camMode===4&&!v.rear);
           const x=cockpit?W-n*1.24-14*Math.min(1.4,w/490,h/365):W/2-n*.62;
-          this.button('II',x,cockpit?82*Math.min(1.4,w/490,h/365)+38:H-n-8,n*1.24,n,()=>action('pause'));
+          this.button('II',x,H-n-8,n*1.24,n,()=>action('pause'));
         }
       }
     }else this.menu(s,W,H);
@@ -191,12 +191,12 @@ export class Interface {
       c.save();c.translate(-177,logoY);c.transform(1,0,-.12,1,0,0);
       c.fillStyle='#ff532f';c.fillRect(0,-41,64,9);
       for(let i=0;i<12;i++){c.fillStyle='white';c.fillRect(72+8*i,-43+(i%2)*6,8,6)}
-      this.text('RETRO KART',0,-2,58,'white','left',368,true);
-      this.text('GP',-2,64,100,yellow,'left',160,true);
-      this.slab(163,31,115,64,'#f64732');
-      this.text('3D',219,66,56,'white','center',100,true);
-      this.text('CHAMPIONSHIP EDITION',7,117,20,'white','left',264,true);
-      this.text('2.0',284,117,24,aqua,'left',58,true);
+      this.text('RETRO KART    /    3D',0,-12,21,aqua,'left',343,true);
+      this.text('SKYBREAK',-5,41,74,'#ff5638','left',371,true);
+      this.text('SKYBREAK',-5,35,74,'white','left',371,true);
+      this.slab(0,82,221,13,'#15ccef');
+      this.slab(62,104,159,8,'#ffffff');
+      this.text('GP',231,98,78,yellow,'left',121,true);
       c.restore();
       MENU_ITEMS.forEach((l,i)=>this.button(l,start+(i===0?10:0),(tall?-136:-81)+i*68,345,57,()=>choose(i),s.sel===i));
     }else if(s instanceof ModeSelectScene){
@@ -236,11 +236,11 @@ export class Interface {
       if(s.building){
         TRACKS.forEach((tr,i)=>{
           const slot=s.order.indexOf(i);
-          this.button(tr.name,start,-165+i*33,380,31,()=>choose(i),s.sel===i,slot<0?'+':'#'+(slot+1));
+          this.button(tr.name,start,-165+i*26,380,24,()=>choose(i),s.sel===i,slot<0?'+':'#'+(slot+1));
         });
         this.button('START CUP',start,205,380,49,()=>choose(TRACKS.length),s.sel===TRACKS.length,s.order.length+' ROUNDS');
       }else{
-        CUPS.forEach(({name,order},i)=>this.button(name,start,-142+i*65,380,58,()=>choose(i),s.sel===i,order?order.length+' RACES':'BUILD'));
+        CUPS.forEach(({name,order},i)=>this.button(name,start,-153+i*55,380,49,()=>choose(i),s.sel===i,order?order.length+' RACES':'BUILD'));
         txt(game.prefs.engine+'cc    /    '+(game.prefs.mirror?'MIRROR':'STANDARD'),220,20,aqua);
       }
     }else if(s instanceof TrackSelectScene || s.page==='map'){
@@ -261,8 +261,8 @@ export class Interface {
     }else if(s instanceof ControlsScene){
       txt('CONTROLS',-275,38,yellow);
       CONTROL_ROWS.forEach(([key,desc],i)=>{
-        this.text(key,-278,-234+i*19,16,aqua);
-        this.text(desc,-65,-234+i*19,16);
+        this.text(key,-278,-234+i*18,16,aqua);
+        this.text(desc,-65,-234+i*18,16);
       });
       txt('Time Trial: G  /  Copy or paste ghost on circuit select',235,17);
     }else if(s instanceof CreditsScene){
@@ -276,8 +276,8 @@ export class Interface {
       txt(stats.medals[0]+' gold     '+stats.medals[1]+' silver     '+stats.medals[2]+' bronze',-175,21,aqua);
       ['CIRCUIT','RACE','TRIAL'].forEach((v,i)=>this.text(v,[-270,-10,144][i],-131,18,yellow));
       TRACKS.forEach((tr,i)=>{
-        this.text(tr.name,-270,-103+i*24,18,'white','left',238);
-        ['-race','-tt'].forEach((k,j)=>this.text(formatTime(stats.records[game.recordKey(tr.id)+k]?.time),j?144:-10,-103+i*24,18));
+        this.text(tr.name,-270,-107+i*19,16,'white','left',238);
+        ['-race','-tt'].forEach((k,j)=>this.text(formatTime(stats.records[game.recordKey(tr.id)+k]?.time),j?144:-10,-107+i*19,16));
       });
       ACHIEVEMENTS.forEach((name,i)=>this.text(name,-193+193*(i%3),175+42*Math.floor(i/3),17,
         stats.awards.includes(name)?yellow:'#99a6be','center',170,true));
@@ -335,6 +335,15 @@ export class Interface {
     c.closePath();c.lineJoin='round';
     c.lineWidth=size*.073;c.strokeStyle=ink;c.stroke();
     c.lineWidth=size*.038;c.strokeStyle='#fff';c.stroke();
+    if(track.skyway){
+      c.beginPath();
+      track.cut.points.forEach(p=>c.lineTo(px(p.x),py(p.y)));
+      c.lineWidth=size*.025;c.strokeStyle=yellow;c.stroke();
+      for(const tube of track.tunnels){
+        c.beginPath();c.moveTo(px(tube.x),py(tube.y));c.lineTo(px(tube.x+tube.dir*tube.length),py(tube.y));
+        c.lineWidth=size*.033;c.strokeStyle=aqua;c.stroke();
+      }
+    }
     for(const k of karts){
       c.beginPath();c.arc(px(k.x),py(k.y),k.isPlayer?6:4,0,7);
       c.fillStyle=k.racer.uiColor;c.fill();c.strokeStyle=ink;c.lineWidth=1.5;c.stroke();
@@ -388,6 +397,14 @@ export class Interface {
       const item=k.itemRoll>0?['TURBO','OIL','SHIELD','PUCK'][Math.floor(s.time*15)%4]:k.item?.toUpperCase();
       this.text(item||(k.shield?'SHIELD':'ITEM'),73,102,16,k.item?yellow:aqua,'center');
     }
+    if(s.mode!=='demo' && !k.finished){
+      const width=Math.max(100,82/scale), height=Math.max(33,26/scale);
+      const y=86+Math.max(41,36/scale);
+      const ready=k.airborne?k.z>6 && !k.trick && k.vz>-60 && k.trickCooldown<=0
+        :k.jumpCooldown<=0 && k.speed>18;
+      this.button(k.airborne?'TRICK':'JUMP',w-width-16,y,width,height,
+        ()=>action(v.number===1?'jump':'p2jump'),ready && k.airborne,v.number===1?'V':'G');
+    }
     if(v.lapPopupT>0)this.text(formatTime(k.lapTimes.at(-1)),w/2,timerY+45,19,yellow,'center');
     this.map(s.track.id,88,h-85,131,s.karts);
     const speed=Math.round(Math.hypot(k.vx,k.vy)*.62);
@@ -419,7 +436,19 @@ export class Interface {
         c.fill();
       }
     }
-    if(msg)this.text(msg,w/2,Math.max(h*.31,timerY+102),54,yellow,'center',340,true);
+    if(s.track.skyway && !k.fallT && s.phase==='racing'){
+      const magnetic=s.track.inside(k.sampleIdx);
+      const top=s.mode==='tt'?147:124;
+      this.slab(15,top,118,26);
+      this.text(magnetic?'MAGNETIC':'RINGS  '+k.collected.size+' / '+s.track.rings.length,73,top+14,14,magnetic?aqua:yellow,'center',106);
+      if(s.mode!=='tt'){
+        this.slab(15,154,118,25);
+        this.text('SPINS  '+k.tricks,71,169,14,yellow,'center',99);
+      }
+    }
+    if(k.fallT)msg='OFF COURSE';
+    else if(k.recoveryT>.55)msg='BACK ON TRACK';
+    if(msg)this.text(msg,w/2,Math.max(h*.31,timerY+98,w<730?181:0),42,v.messageT>0?v.messageColor:yellow,'center',Math.min(w-44,340),true);
     if(s.mode==='demo')this.button('MENU',w/2-65,h-70,130,45,next,true);
   }
 }

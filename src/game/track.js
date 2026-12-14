@@ -1,6 +1,7 @@
 // Shared road samples, surface map and circuit furniture.
 
 import { catmullRom, mulberry32, TAU } from '../engine/math.js';
+import { skyLayouts, buildSkyway, SKY_SIZE } from './skyway.js';
 import { TRACKS } from './data.js';
 
 export const WORLD = 4096; // power of two (mode-7 sampler wraps via bitmask)
@@ -46,6 +47,7 @@ const CONTROL = [
 ];
 
 const layouts = {
+  ...skyLayouts,
   sunset: CONTROL,
   sakura: [
     [1090,3470],[1960,3470],[2630,3090],[3470,3270],[3550,2640],
@@ -114,7 +116,8 @@ const layouts = {
 };
 
 export function buildSamples(id = 'sunset', mirror = false) {
-  const points = mirror ? layouts[id].map(({x,y})=>({x:WORLD-x,y})) : layouts[id];
+  const size=skyLayouts[id]?SKY_SIZE:WORLD;
+  const points = mirror ? layouts[id].map(({x,y})=>({x:size-x,y})) : layouts[id];
   // Dense pass for arc length, then uniform resample
   const dense = [];
   const n = points.length;
@@ -147,7 +150,7 @@ export function buildSamples(id = 'sunset', mirror = false) {
     a.dx = (b.x - a.x) / d;
     a.dy = (b.y - a.y) / d;
   }
-  return { samples, length: total };
+  return { samples, length: total, size };
 }
 
 function tracePath(ctx, samples) {
@@ -237,6 +240,7 @@ function curvatureAt(samples, i, span = 12) {
 }
 
 export function buildTrack(id = 'sunset', mirror = false) {
+  if(skyLayouts[id])return buildSkyway(TRACKS.find(t=>t.id===id),mirror,buildSamples(id,mirror),SURF);
   const neon = id === 'neon', snow = id === 'powder';
   const rng = mulberry32(20260610);
   const { samples, length } = buildSamples(id, mirror);
@@ -803,6 +807,7 @@ export function buildTrack(id = 'sunset', mirror = false) {
 
 export function nearestSampleIdx(track, x, y, hint, wide = false) {
   const samples = track.samples;
+  if(track.skyway)return track.locate(x,y,hint).index;
   // Project progress along a shortcut, not across the nearest hairpin.
   for (const sc of track.shortcuts || []) {
     if (!sc.distances || (hint != null && (hint < sc.entry-20 || hint > sc.exit+40))) continue;

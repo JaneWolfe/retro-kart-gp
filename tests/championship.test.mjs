@@ -11,8 +11,8 @@ const results = order => order.map(i => ({
   bestLap: 55, lapTimes: [55, 58],
 }));
 
-test('any track can open the cup and all eleven layouts are distinct and closed', () => {
-  assert.equal(TRACKS.length,11);
+test('any track can open the cup and all fourteen layouts are distinct and closed', () => {
+  assert.equal(TRACKS.length,14);
   assert.equal(RACERS.length, 8);
   assert.equal(PAINTS.length, 8);
   const lengths = new Set();
@@ -24,7 +24,7 @@ test('any track can open the cup and all eleven layouts are distinct and closed'
     const { samples, length } = buildSamples(track.id);
     lengths.add(length);
     const first = samples[0], last = samples.at(-1);
-    assert.ok(Math.hypot(first.x-last.x, first.y-last.y) < 12);
+    assert.ok(Math.hypot(first.x-last.x, first.y-last.y) <= length/samples.length*1.01);
     assert.ok(samples.every(s => Number.isFinite(s.dx) && Number.isFinite(s.dy)));
   }
   assert.equal(lengths.size, TRACKS.length);

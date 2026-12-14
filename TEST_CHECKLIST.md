@@ -1,3 +1,19 @@
+# Skybreak GP
+
+- [x] 49 automated tests including moving-platform support, jump clearance,
+      inverted camera and kart, fall recovery and practice lap validity.
+- [x] 24 shortcut runs across three circuits, four engine classes and both orientations.
+- [x] 154 simulated finishes: 84 standard, 56 mirrored and a 14-race World Tour.
+      Checked results, points, finish and full replays, pause and seeking.
+- [x] Headless desktop Chrome: short 85-frame samples after warmup on all
+      14 tracks averaged about 60 fps with a 95th percentile around 17 ms.
+      Checked changing canvas pixels and framing in desktop, narrow and split
+      views. These measurements are not a mobile hardware benchmark.
+- [x] Inspected the tunnel roof, inverted kart, deck crossing, gold shortcut,
+      ring jump, jump and rear buttons and four Free Practice starts.
+- [ ] Play on physical controllers and check the spin timing, camera comfort
+      through both Nova tunnels and visibility of the landing zones in traffic.
+
 # Championship 2.0
 
 ## AX checkpoint before AY

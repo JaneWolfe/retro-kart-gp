@@ -1,4 +1,5 @@
 import {T,mesh,Batch,canvasTexture} from './geometry.js';
+import {skyCircuit} from './skyway.js';
 import {signatures,lampGlows} from './signatures.js';
 import {roadway,sign} from './road.js';
 import {mulberry32} from '../engine/math.js';
@@ -198,6 +199,7 @@ function nature(scene,b,track,rng,crowd,grass,night){
 export function world(track,sky){
   const scene=new T.Scene(),b=new Batch(scene),rng=mulberry32(934);
   const {sun,dome,reflection,cycle}=backdrop(scene,track,sky,rng);
+  if(track.skyway)return skyCircuit(scene,b,track,sun,dome,reflection,cycle,sky);
   const grass=turf(track);
   const {boostMap:pad,animateBridge,surface}=roadway(scene,b,track,grass);
   const crowd=Array.from({length:3},()=>new Batch(new T.Group()));

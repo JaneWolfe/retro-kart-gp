@@ -3,22 +3,25 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Retro Kart GP 3D: Championship Edition 2.0</title>
-  <link rel="stylesheet" href="styles.css?v=2.0">
+  <title>Skybreak GP | Retro Kart 3D</title>
+  <link rel="stylesheet" href="styles.css?v=skybreak-1">
 </head>
 <body>
   <canvas id="world"></canvas>
   <canvas id="hud"></canvas>
   <div id="loading" role="status">
-    <strong>RETRO KART GP <b>2.0</b></strong>
+    <strong>SKYBREAK <b>GP</b></strong>
     <span id="stage">Loading the garage...</span>
     <progress aria-label="Loading"></progress>
     <button hidden id="retry">Retry</button>
   </div>
-  <a id="edition" href="milestones/championship/">Championship 1.0</a>
-  <a id="classic" href="milestones/gt-o/">GT milestone</a>
-  <a id="previous" href="milestones/phase-x/">Phase X</a>
-  <a id="tour" href="milestones/world-tour/">World Tour</a>
+  <nav id="archive" hidden>
+    <a id="champion" href="Play%20Championship%202.html">Championship 2.0</a>
+    <a id="edition" href="milestones/championship/">Championship 1.0</a>
+    <a id="classic" href="milestones/gt-o/">GT milestone</a>
+    <a id="previous" href="milestones/phase-x/">Phase X</a>
+    <a id="tour" href="milestones/world-tour/">World Tour</a>
+  </nav>
   <button id="rear1" class="rear" hidden aria-pressed="false" title="Toggle rear view (B)">Rear view</button>
   <button id="rear2" class="rear" hidden aria-pressed="false" title="Toggle rear view (N)">Rear view</button>
   <noscript>Retro Kart GP requires JavaScript.</noscript>
@@ -34,12 +37,12 @@
       retry.hidden=false;
     };
     if(location.protocol==='file:'){
-      location.replace('./Play%20Championship%202.html');
+      location.replace('./Play%20Skybreak%20GP.html');
     }else{
-      import('./src/main.js?v=2.0').catch(()=>{
+      import('./src/main.js?v=skybreak-1').catch(()=>{
         stage.textContent='Reconnecting...';
         setTimeout(()=>import('./src/main.js?retry='+Date.now()).catch(()=>{
-          window.showFailure('Game unavailable. Open Play Championship 2.html.');
+          window.showFailure('Game unavailable. Open Play Skybreak GP.html.');
         }),700);
       });
     }

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {input} from '../src/engine/input.js';
 import {TRACKS,RACERS} from '../src/game/data.js';
-import {buildSamples,SURF,WORLD} from '../src/game/track.js';
+import {buildSamples,SURF} from '../src/game/track.js';
 import {RaceScene,ENGINE_SCALE} from '../src/game/race.js';
 import {Championship,Career,CUPS} from '../src/game/career.js';
 import {AIController} from '../src/game/ai.js';
@@ -17,13 +17,13 @@ function press(scene,key){
   input.endFrame();
 }
 
-test('mirror reflects geometry and tangent for all eleven tracks',()=>{
+test('mirror reflects geometry and tangent for all fourteen tracks',()=>{
   for(const {id} of TRACKS){
-    const normal=buildSamples(id).samples;
+    const {samples:normal,size}=buildSamples(id);
     const mirror=buildSamples(id,true).samples;
     normal.forEach((p,i)=>{
       const q=mirror[i];
-      assert.ok(Math.abs(WORLD-p.x-q.x)<1e-7 && Math.abs(p.y-q.y)<1e-7);
+      assert.ok(Math.abs(size-p.x-q.x)<1e-7 && Math.abs(p.y-q.y)<1e-7);
       assert.ok(Math.abs(p.dx+q.dx)<1e-7 && Math.abs(p.dy-q.dy)<1e-7);
     });
   }

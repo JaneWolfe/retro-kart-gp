@@ -42,6 +42,9 @@ const SONGS = {
 };
 
 for(const [id,bpm,roots,pattern,voice] of [
+  ['halo',156,[48,43,45,41,48,47,45,43],[2,3,-1,2,1,-1,2,3,0,1,-1,3,-1,2,1,-1],'triangle'],
+  ['sol',162,[50,45,47,43],[0,1,-1,0,2,-1,3,1,-1,1,2,3,2,-1,0,1],'sine'],
+  ['nova',166,[40,43,45,47],[0,2,1,-1,3,1,-1,0,2,3,2,-1,0,-1,1,2],'sawtooth'],
   ['sakura',128,[50,47,43,45,50,54,43,45],[2,-1,3,-1,1,2,-1,0,-1,1,2,-1,3,2,1,-1],'sine'],
   ['wind',142,[43,50,52,48],[0,1,-1,2,-1,1,2,-1,3,-1,2,-1,1,2,3,-1],'triangle'],
   ['forge',158,[38,41,33,36],[0,-1,0,2,-1,1,-1,2,0,-1,3,2,1,-1,0,-1],'sawtooth'],
@@ -167,6 +170,10 @@ class AudioSys {
   sfx(name) {
     if (!this.ctx) return;
     switch (name) {
+      case 'trick':
+        [660,880,1320].forEach((f,i)=>this._tone({f0:f,when:i*.064,dur:.2,type:'triangle',vol:.29}));
+        break;
+      case 'drop':this._tone({f0:430,f1:43,dur:.8,type:'triangle',vol:.32});break;
       case 'move': this._tone({ f0: 660, f1: 880, dur: 0.05, vol: 0.25 }); break;
       case 'select': this._tone({ f0: 660, dur: 0.06, vol: 0.3 }); this._tone({ f0: 990, dur: 0.1, vol: 0.3, when: 0.06 }); break;
       case 'pass': this._tone({ f0: 640, f1: 1120, dur: 0.14, vol: 0.16 }); break;

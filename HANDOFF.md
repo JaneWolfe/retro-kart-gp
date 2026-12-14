@@ -1,4 +1,18 @@
-# Championship Edition 2.0 (AS to BB)
+# Skybreak GP
+
+Local branch: `codex/skybreak-gp`. Open Play Skybreak GP.html directly or
+use Play 3D.command for the live source. Rebuild with esbuild on PATH and
+`node tools/standalone.mjs`. Keep Play Championship 2.html unchanged; it is
+the independent previous release. Skybreak uses separate skybreak-1- saves.
+
+- src/game/skyway.js defines the layouts, road support, moving surfaces,
+  hazard positions and the transform from flat driving coordinates to 3D.
+- src/three/skyway.js builds the visible courses. Use the race clock for
+  interactive geometry so pause, replay and reduced motion stay in sync.
+- tests/skybreak.test.mjs covers inversion, falls, platforms, shortcuts,
+  hazards and practice starts. See TEST_CHECKLIST.md for the release checks.
+
+## Historical: Championship Edition 2.0 (AS to BB)
 
 Use the root Play Championship 2.html for offline play, or Play 3D.command
 for localhost development. Source lives on `codex/championship-2-playtest`.

@@ -1,3 +1,4 @@
+import {followTwist} from './skyway.js';
 import {T, Batch, canvasTexture, mesh} from './geometry.js';
 import {PAINTS,RACERS} from '../game/data.js';
 
@@ -356,10 +357,15 @@ export class Car {
     const h=track.elevationAt(k.x,k.y,k.sampleIdx);
     this.root.position.set(k.x,h+lift+.6,k.y);
     this.root.rotation.set(road?.grade||0,-k.heading-Math.PI/2+(k.spinAngle||0),road?.bank||0,'YXZ');
+    if(track.skyway)followTwist(track,this.root);
+    this.shadow.visible=!k.fallT;
     this.shadow.position.y=.018-lift/9.6;
-    this.shadow.material.opacity=1/(1+lift*.05);
+    this.shadow.material.opacity=1/(1+Math.max(0,lift)*.05);
     const roll=prefs.reducedMotion?0:k.roll||0;
     const pitch=prefs.reducedMotion?0:k.pitch||0;
+    const trick=prefs.reducedMotion?0:k.trickAngle||0;
+    if(trick)this.root.rotateY(trick);
+    if(k.fallT)this.root.rotateZ(k.fallT*1.45);
     this.body.rotation.set(pitch*.078+(k.vz||0)*.0006,0,roll*.086);
     this.headlight.color.setHex(track.sky==='NIGHT'||k.wet?0xfffbd6:0xccedff);
     this.body.position.y=prefs.reducedMotion?0:(k.heave||0)/9.6;

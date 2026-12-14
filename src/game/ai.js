@@ -45,6 +45,8 @@ export class AIController {
     const k = this.kart, t = this.track;
     const speed = Math.hypot(k.vx, k.vy);
 
+    if(k.fallT)return {throttle:0,brake:0,steer:0};
+    let jump=!!(k.airborne && !k.trick && k.vz>25 && k.z>18 && this.skill>.92);
     if (this.scCooldown > 0) this.scCooldown -= dt;
 
     // stuck → back up briefly
@@ -73,7 +75,7 @@ export class AIController {
       for (const sc of t.shortcuts) {
         const d = (sc.entry - k.sampleIdx + N_SAMPLES) % N_SAMPLES;
         if (d > 12 && d < 20 && Math.random() < .02 + .023*this.attack) {
-          this.scPath = { pts: sc.points, exit: sc.exit, i: 1, until: time + 9 };
+          this.scPath = { pts: sc.points, exit: sc.exit, i: 1, until: time + (t.skyway?17:9) };
           this.drifting = false;
           break;
         }
@@ -101,11 +103,11 @@ export class AIController {
       const end = path.pts.at(-1);
       const pt = Math.hypot(end.x-k.x,end.y-k.y)<105 && path.exit != null
         ? t.samples[(path.exit+9)%N_SAMPLES]
-        : path.pts[Math.min(path.i + 2, path.pts.length - 1)];
+        : path.pts[Math.min(path.i + (t.skyway?6:2), path.pts.length - 1)];
       tx = pt.x; ty = pt.y;
       turnAmt = Math.abs(wrapAngle(Math.atan2(ty-k.y,tx-k.x)-k.heading))*.62;
     } else {
-      const look = 7 + Math.min(19, speed * .058) | 0;
+      const look = Math.round((7+Math.min(20,speed*.058))*(t.skyway ? .58:1));
       const idx = (k.sampleIdx + look) % N_SAMPLES;
       const s = t.samples[idx];
       const here = t.samples[k.sampleIdx];
@@ -160,7 +162,11 @@ export class AIController {
       }
       for(const obstacle of race?.obstacles||[]){
         const range=(obstacle.idx-k.sampleIdx+N_SAMPLES)%N_SAMPLES;
-        if(range<24 && obstacle.cooldown<=0)pass=obstacle.offset<0?31:-31;
+        if(range<18 && obstacle.cooldown<=0){
+          pass=obstacle.offset<0?31:-31;
+          if(t.skyway && range>0 && range*t.length/N_SAMPLES<speed*.38 &&
+             Math.abs(lateral-obstacle.offset)<42 && this.skill>=.9)jump=true;
+        }
       }
       // Occasionally miss an apex, then progressively correct the line.
       if(time>=this.errorAt && Math.abs(bend)>.12){
@@ -169,7 +175,8 @@ export class AIController {
       }
       this.error*=Math.exp(-2.3*dt);
       this.passOffset += (pass-this.passOffset)*dt*4;
-      const wander = clamp(this.lineOffset*.72 + Math.sin(time*.4+this.offsetPhase)*6
+      const narrow=t.skyway && k.sampleIdx>=t.crossing-17 && k.sampleIdx<t.crossing+40;
+      const wander = narrow ? 0 : clamp(this.lineOffset*.72 + Math.sin(time*.4+this.offsetPhase)*6
         + this.passOffset + bend*14 + this.error,-32,32);
       tx = s.x - s.dy * wander;
       ty = s.y + s.dx * wander;
@@ -181,10 +188,14 @@ export class AIController {
     const steer = clamp(diff / 0.45, -1, 1);
 
     // corner speed control
-    const cornerLimit = (1-Math.abs(this.error)*.007) * (104 + 202 * Math.exp(-turnAmt * 1.85)) * (this.skill+(this.rival?.finished===false ? .018 : 0)) *
+    const cornerLimit = (1-Math.abs(this.error)*.007) * (108 + 239 * Math.exp(-turnAmt * 1.85)) * (this.skill+(this.rival?.finished===false ? .018 : 0)) *
       (k.wet && turnAmt>.15 ? .95:1) * (k.surface === SURF.ICE ? 0.8 : 1) + this.attack*8;
     let throttle = 1, brake = 0;
-    if (speed > cornerLimit) { throttle = 0; brake = turnAmt > 0.5 && !k.drift ? 0.7 : 0; }
+    if(t.skyway && this.scPath?.i>112 && speed>232){
+      // Scrub launch speed before the tightening merge, not after leaving it.
+      throttle=0;
+      brake=.82;
+    }else if (speed > cornerLimit) { throttle = 0; brake = turnAmt > 0.5 && !k.drift ? 0.7 : 0; }
     if (k.surface === SURF.GRASS) throttle = 1; // power through grass back to the road
 
     // drift on sustained corners (skilled drivers, decent speed, on asphalt)
@@ -222,7 +233,7 @@ export class AIController {
       }
     }
 
-    return { throttle, brake, steer, drift, driftPressed, useItem };
+    return { throttle, brake, steer, drift, driftPressed, useItem, jump };
   }
 
   targetAhead(race) {

@@ -137,7 +137,8 @@ export const CONTROL_ROWS = [
   ['`', 'DEBUG OVERLAY'],
   ['PAD: STICK', 'STEER + MENUS'],
   ['PAD: A / B', 'GAS+SELECT / BRAKE'],
-  ['PAD: X RB RT', 'ITEM / DRIFT / GAS'],
+  ['PAD: X LB RT', 'ITEM / DRIFT / GAS'],
+  ['V / G / PAD RB', 'JUMP OR TRICK: P1 / P2 / P1'],
   ['PAD: START SEL', 'PAUSE / BACK'],
   ['PAD: L3 R3', 'RECOVER / CAMERA'],
   ['P2: WASD', 'DRIVE'],
@@ -251,7 +252,7 @@ export class TrackSelectScene {
     this.racerId = racerId;
     this.secondId = secondId;
     this.t = 0;
-    this.sel = 0;
+    this.sel = TRACKS.findIndex(tr=>tr.skyway);
   }
 
   copyGhost(event) {

@@ -1,11 +1,12 @@
-import { TRACKS } from './data.js';
+import { TRACKS, SKY_ROUTES } from './data.js';
 
 import {readSave,writeSave} from '../engine/storage.js';
-const KEY = 'retro-kart-2-career';
+const KEY = 'skybreak-1-career';
 const validCareer=s=>s?.records && typeof s.records==='object' && Array.isArray(s.medals)
   && s.medals.length===3 && (s.version!==2 || Array.isArray(s.awards));
 export const POINTS = [15,12,10,8,6,4,2,1];
 export const CUPS = [
+  {name:'SKYBREAK CUP',order:SKY_ROUTES.map(route=>TRACKS.indexOf(route))},
   {name:'WORLD TOUR', order:TRACKS.map((_,i)=>i)},
   {name:'SUN CUP', order:[0,3,5]},
   {name:'SUMMIT CUP', order:[4,2,6]},

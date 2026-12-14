@@ -1,10 +1,11 @@
 // Fixed 60 Hz simulation; record every other tick plus the exact finish.
 import { angleLerp, lerp, TAU } from '../engine/math.js';
+import { SKY_SIZE } from './skyway.js';
 import { RACERS } from './data.js';
-import { WORLD, nearestSampleIdx, N_SAMPLES } from './track.js';
+import { nearestSampleIdx, N_SAMPLES } from './track.js';
 
 const MAX_TICKS = 60 * 600;
-const key = id => 'retro-kart-2-ghost-' + id;
+const key = id => 'skybreak-1-ghost-' + id;
 
 function pose(k) {
   return { x: k.x, y: k.y, heading: k.heading + k.steerVis * 0.08, z: k.z + k.zOff };
@@ -21,7 +22,7 @@ export function encodeGhost({ trackId, racer, ticks, frames }) {
     } else {
       bytes += String.fromCharCode(nx - x + 127, ny - y + 127);
     }
-    bytes += String.fromCharCode(Math.round(f.heading * 256 / TAU) & 255, Math.round(f.z * 2));
+    bytes += String.fromCharCode(Math.round(f.heading * 256 / TAU) & 255, Math.min(255,Math.round(Math.max(0,f.z) * 2)));
     x = nx;
     y = ny;
   }
@@ -52,7 +53,7 @@ export function decodeGhost(code, trackId) {
       y += read() - 127;
     }
     const heading = read() * TAU / 256, z = read() / 2;
-    if (i > bytes.length || Math.min(x, y) < -512 || Math.max(x, y) > (WORLD + 128) * 4) return null;
+    if (i > bytes.length || Math.min(x, y) < -512 || Math.max(x, y) > (SKY_SIZE + 128) * 4) return null;
     frames.push({ x: x / 4, y: y / 4, heading, z });
   }
   if (i !== bytes.length) return null;

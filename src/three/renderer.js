@@ -1,3 +1,4 @@
+import {followTwist,rollCamera} from './skyway.js';
 import {T,mesh,dispose,canvasTexture} from './geometry.js';
 import {Cockpit,mirror} from './cockpit.js';
 import {createStudio} from './studio.js';
@@ -77,13 +78,15 @@ function effects(scene,track){
           o.visible=!!p && !(p.respawn>0);
           if(!o.visible)return;
           o.position.set(p.x,track.elevationAt(p.x,p.y,p.sampleIdx)+height,p.y);
+          o.rotation.set(0,0,0);
           if(list===boxes){
             o.position.y+=Math.sin(t*3+i)*2;
             o.rotation.set(.28,t*2,.22);
           }
+          if(track.skyway)followTwist(track,o);
         });
       };
-      objects(obstacles,r?.obstacles,0);
+      objects(obstacles,track.skyway?null:r?.obstacles,0);
       for(const [i,o] of obstacles.entries())if(o.visible){
         const hit=r.obstacles[i].cooldown;
         o.visible=hit<.4;
@@ -101,6 +104,7 @@ function effects(scene,track){
         if(particles.count>=560)return;
         m.position.set(x,y,z);m.rotation.set(0,a,0);m.scale.set(s,h,d);
         m.updateMatrix();
+        if(track.skyway){followTwist(track,m);m.updateMatrix()}
         particles.setMatrixAt(particles.count,m.matrix);
         particles.setColorAt(particles.count++,color.set(c));
       }
@@ -229,7 +233,7 @@ export class Renderer {
         car.root.visible=i===0 || (podium && i<Math.min(3,game.cup.rows.length));
         if(!car.root.visible)return;
         const racer=podium?game.cup.rows[i].racer:featured;
-        const p=track.samples[32];
+        const p=track.samples[track.skyway?12:32];
         car.livery(racer,game.prefs);
         if(garage||podium){
           car.root.position.copy(this.studio.root.position);
@@ -239,6 +243,7 @@ export class Renderer {
         car.root.rotation.set(0,Math.PI/2+(garage?t*.42:podium?[0,-.2,.2][i]:0),0);
         car.body.rotation.set(0,0,0);
         car.driver.rotation.set(0,Math.sin(t*1.6)*.2,0);
+        car.shadow.visible=true;
         car.shadow.position.y=.018;
         car.shadow.material.opacity=1;
         car.lamp.color.setHex(0xfe2041);
@@ -276,7 +281,7 @@ export class Renderer {
           view.deferMirror=low && !!view.mirror && !view.deferMirror;
           if(!view.deferMirror){
             race.karts.forEach((o,j)=>{this.cars[j].root.visible=true});
-            mirror(w,scene,view,this.cars,dome,z,low,x,y,W,H);
+            mirror(w,scene,view,this.cars,dome,z,low,x,y,W,H,track);
           }
         }
         const speed=clamp(k.speed/240,0,1);
@@ -336,6 +341,19 @@ export class Renderer {
           this.headlamp.position.set(k.x+Math.cos(k.heading)*18,z+13+k.z,k.y+Math.sin(k.heading)*18);
           this.headlamp.target.position.set(k.x+Math.cos(k.heading)*77,z+view.grade*77,k.y+Math.sin(k.heading)*77);
         }
+        if(track.skyway && !photo){
+          if(k.fallT){
+            drivingView=0;
+            const off=90+36*k.fallT;
+            camera.position.set(k.x-dx*off,z+48+k.z*.23,k.y-dz*off);
+            camera.lookAt(k.x,z+6+k.z*.8,k.y);
+          }
+          if(!race.flyby || race.flyby>1.05)rollCamera(track,camera,race.flyby?{x:cam.x,y:cam.y}:k);
+          if(this.headlamp.visible){
+            followTwist(track,this.headlamp);
+            followTwist(track,this.headlamp.target);
+          }
+        }
         if(photo){
           camera.position.copy(photo.position);
           const {yaw,pitch}=photo;
@@ -368,6 +386,7 @@ export class Renderer {
         const p=point(index), q=point(index+23);
         camera.position.set(p.x-p.dy*34,61+p.h,p.y+p.dx*34);
         camera.lookAt(q.x,14+q.h,q.y);
+        if(track.skyway)rollCamera(track,camera,{x:p.x,y:p.y});
         camera.fov=58;
       }
       camera.updateProjectionMatrix();

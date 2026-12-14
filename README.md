@@ -1,17 +1,18 @@
-# Retro Kart GP 3D: Championship Edition 2.0
+# Skybreak GP
 
-Playtesting branch: `codex/championship-2-playtest`, phases AS to BB.
-All eleven circuits, eight racers, eight paints, custom parts and five modes are open.
+Local playtesting branch: `codex/skybreak-gp`.
+All fourteen circuits, eight racers, eight paints, custom parts and five modes are open.
 WebGL 2 is required. The game includes Three.js and generates its assets locally.
 
 ## Play on this Mac
 
-Double-click **[Play Championship 2.html](Play%20Championship%202.html)**.
+Double-click **[Play Skybreak GP.html](Play%20Skybreak%20GP.html)**.
 No service or installation needed. Opening the root index.html from Finder
 also redirects to the standalone version. Use the same launch method each
 time to keep the same browser saves.
 
-For the local server version, double-click **Play 3D.command** for 2.0,
+The original **[Championship 2.0](Play%20Championship%202.html)** also works offline.
+For the local server version, double-click **Play 3D.command** for Skybreak,
 **Play Championship.command** for 1.0, **Play World Tour.command**
 for the preserved World Tour, **Play Phase X.command**
 for the three-circuit 3D milestone or **Play GT.command** for the original GT.
@@ -22,7 +23,8 @@ use the address opened by the launcher.
 
 Alternatively, run `python3 -m http.server 8000 --bind 127.0.0.1` in this folder:
 
-- [Play Championship 2.0](http://localhost:8000/?build=championship-2)
+- [Play Skybreak GP](http://localhost:8000/?build=skybreak)
+- [Play Championship 2.0](http://localhost:8000/Play%20Championship%202.html)
 - [Play Championship 1.0](http://localhost:8000/milestones/championship/)
 - [Play World Tour](http://localhost:8000/milestones/world-tour/)
 - [Play Phase X](http://localhost:8000/milestones/phase-x/)
@@ -46,9 +48,26 @@ Settings, ghosts and career data are separate for each edition. They live
 in browser storage, not in the archive. Use the same browser profile,
 hostname and port to see your previous times.
 
+## First Drive
+
+Choose **Grand Prix**, pick a car and select **Skybreak Cup**. The three
+longer circuits start at Halo Heights. The camera rolls with the road
+through each gravity tunnel. Keep steering relative to the kart.
+
+- Press **V** while moving to jump over a sweeping barrier. Steer in the air
+  and press **V** again for a spin and a landing boost. Player 2 uses **G**.
+- Orange launch pads jump automatically. Aim through the five gold rings
+  on each lap for extra speed. Blue pads give a boost on the ground.
+- Watch the moving decks and try the gold **Sky Cut** at the fork. Cross
+  two gaps and a sideways shuttle to bypass the hairpin. Miss the road
+  and the game returns you to a safe spot with brief collision protection.
+- In **Free Practice** on the new circuits, press **1** for Gravity Loop,
+  **2** for Shift Decks, **3** for Sky Cut or **4** for Air Rings. The same
+  starts are on the pause menu. Skipping ahead discards the partial lap.
+
 ## Modes
 
-- **Grand Prix** — choose World Tour, Sun, Summit, Crown or Custom Cup.
+- **Grand Prix** — choose Skybreak Cup, World Tour, Sun, Summit, Crown or Custom Cup.
   Select circuits in race order; select one again to remove it.
   Your custom order is saved. Points are 15/12/10/8/6/4/2/1. Ties go to the
   driver with more wins, then the better result in the latest race.
@@ -75,7 +94,7 @@ lap count (1/3/5), reduced motion, lighting (auto/day/dusk/night/cycle) and
 weather (auto/dynamic/clear/rain/snow). Dynamic weather changes every 22
 seconds. Rain reduces grip outside tunnels except in trials. Ice is track-specific. A standard
 gamepad works out of the box (stick/dpad steer, A gas/select, B brake,
-X item, Y rear view, bumpers drift, Start pause, analogue RT/LT for gas/brake, L3 recover,
+X item, Y rear view, LB drift, RB jump or spin, Start pause, analogue RT/LT for gas/brake, L3 recover,
 R3 camera). Press a key or click once for browser audio.
 
 For a launch boost, start accelerating in the final 0.6 seconds before green.
@@ -90,6 +109,8 @@ on results is a projection for a rival still racing when results opened.
 | --- | --- |
 | Arrows | Drive / navigate menus |
 | Space | Hop + drift (hold while steering; release for mini-turbo) |
+| V / G | P1 / P2 jump or spin in midair |
+| 1 / 2 / 3 / 4 | Free Practice starts on Skybreak circuits |
 | X / Right Shift | Use item |
 | Enter | Select / start / skip flyby |
 | Esc / P | Pause / back |
@@ -145,6 +166,9 @@ Motion limits camera movement, effects and idle animation.
 
 ## Circuits
 
+- **Halo Heights:** Floating village, balloons and a daylight spiral.
+- **Solar Straits:** Sunset mesas, wind wheels and a reverse spiral.
+- **Nova Rush:** Neon towers, faster moving decks and two opposing gravity tunnels.
 - **Neon Harbor:** Night skyline, neon waterfront, rain, headlights and a
   two-level interchange and Ocean Link tunnel.
 - **Powder Pass:** Ski gondolas and an ice cavern, alpine switchbacks with snow and four low-grip
