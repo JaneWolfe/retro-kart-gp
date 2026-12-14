@@ -3,6 +3,7 @@ import {clamp,formatTime} from '../engine/math.js';
 import {CUPS,ACHIEVEMENTS} from '../game/career.js';
 import {RaceScene} from '../game/race.js';
 import {MenuScene,ModeSelectScene,SelectScene,TrackSelectScene,CupSelectScene,OptionsScene,ControlsScene,CreditsScene,CupScene,CareerScene,MENU_ITEMS,CONTROL_ROWS} from '../game/scenes.js';
+import {ITEMS} from '../game/overdrive.js';
 import {RACERS,TRACKS,PAINTS,MODES} from '../game/data.js';
 
 const yellow='#ffdb37', aqua='#72f9ff', ink='#0d1933', panel='rgba(10,22,47,.88)';
@@ -191,9 +192,9 @@ export class Interface {
       c.save();c.translate(-177,logoY);c.transform(1,0,-.12,1,0,0);
       c.fillStyle='#ff532f';c.fillRect(0,-41,64,9);
       for(let i=0;i<12;i++){c.fillStyle='white';c.fillRect(72+8*i,-43+(i%2)*6,8,6)}
-      this.text('RETRO KART    /    3D',0,-12,21,aqua,'left',343,true);
-      this.text('SKYBREAK',-5,41,74,'#ff5638','left',371,true);
-      this.text('SKYBREAK',-5,35,74,'white','left',371,true);
+      this.text('SKYBREAK    /    2.0',0,-12,21,aqua,'left',343,true);
+      this.text('OVERDRIVE',-5,41,74,'#ff5638','left',371,true);
+      this.text('OVERDRIVE',-5,35,74,'white','left',371,true);
       this.slab(0,82,221,13,'#15ccef');
       this.slab(62,104,159,8,'#ffffff');
       this.text('GP',231,98,78,yellow,'left',121,true);
@@ -394,15 +395,15 @@ export class Interface {
       if(delta!=null)this.text((delta>=0?'+':'')+delta.toFixed(2),22,129,22,delta>0?'#ff9177':aqua);
     }else{
       this.slab(15,85,118,32);
-      const item=k.itemRoll>0?['TURBO','OIL','SHIELD','PUCK'][Math.floor(s.time*15)%4]:k.item?.toUpperCase();
-      this.text(item||(k.shield?'SHIELD':'ITEM'),73,102,16,k.item?yellow:aqua,'center');
+      const item=k.itemRoll>0?ITEMS[Math.floor(s.time*15)%ITEMS.length].toUpperCase():k.item?.toUpperCase();
+      this.text(item||(k.power?k.power.toUpperCase()+' '+Math.ceil(k.powerT):k.shield?'SHIELD':'ITEM'),73,102,16,k.item?yellow:aqua,'center');
     }
     if(s.mode!=='demo' && !k.finished){
       const width=Math.max(100,82/scale), height=Math.max(33,26/scale);
       const y=86+Math.max(41,36/scale);
       const ready=k.airborne?k.z>6 && !k.trick && k.vz>-60 && k.trickCooldown<=0
         :k.jumpCooldown<=0 && k.speed>18;
-      this.button(k.airborne?'TRICK':'JUMP',w-width-16,y,width,height,
+      this.button(k.gliding?'GLIDE':k.airborne?'TRICK':'JUMP',w-width-16,y,width,height,
         ()=>action(v.number===1?'jump':'p2jump'),ready && k.airborne,v.number===1?'V':'G');
     }
     if(v.lapPopupT>0)this.text(formatTime(k.lapTimes.at(-1)),w/2,timerY+45,19,yellow,'center');

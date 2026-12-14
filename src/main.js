@@ -12,7 +12,7 @@ import { RaceScene } from './game/race.js';
 import { GhostBook } from './game/ghost.js';
 
 import {readSave,writeSave} from './engine/storage.js';
-const PREFS_KEY = 'skybreak-1-prefs';
+const PREFS_KEY = 'overdrive-1-prefs';
 const validPrefs=p=>p && [50,100,150,200].includes(p.engine) && [1,3,5].includes(p.laps)
   && (p.rivals===undefined || Number.isInteger(p.rivals) && p.rivals>=0 && p.rivals<=7)
   && (p.kit===undefined || p.kit && typeof p.kit==='object' && !Array.isArray(p.kit)

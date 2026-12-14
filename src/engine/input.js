@@ -101,6 +101,7 @@ class Input {
       steer: Number(key('right')) - Number(key('left')) || (second ? 0 : this.stick),
       drift: this.isDown(prefix + 'drift'),
       driftPressed: this.justPressed(prefix + 'drift'),
+      glide: this.isDown(prefix+'jump') || this.isDown(second?'ghost':'replay'),
       jump: this.justPressed(prefix + 'jump') || this.justPressed(second?'ghost':'replay'),
       useItem: this.justPressed(prefix + 'item'),
       recover: this.justPressed(prefix + 'recover'),

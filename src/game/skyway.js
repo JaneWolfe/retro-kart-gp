@@ -118,6 +118,7 @@ export function buildSkyway(meta,mirror,layout,SURF){
   deck(cut,40,61,42);
   deck(cut,61,84,39,hard?23:17);
   deck(cut,84,101,42);
+  let state;
   const launchers=[],boosts=[];
   const pad=(road,i,w=60,off=0,ramp=false)=>{
     const p=road.points[i];
@@ -135,6 +136,11 @@ export function buildSkyway(meta,mirror,layout,SURF){
   pad(cut,22,86);
   for(const i of [30,95])pad(cut,i,92,0,true);
   pad(cut,119,84);
+  const rescue=[];
+  for(const j of [0,2]){
+    pad(route,crossing+13*j-3,144,0,true);
+    rescue.push(launchers.pop());
+  }
   const rings=launchers.filter(tile=>tile.road===route).map((tile,i)=>{
     const idx=tile.i+6,p=samples[idx];
     return {idx,...p,...along(p,[0,-16,12,-10,16][i]*(mirror?-1:1))};
@@ -181,7 +187,7 @@ export function buildSkyway(meta,mirror,layout,SURF){
     }
     const index=road===cut?Math.round(lerp(entry,exit,u/144)):Math.round(u)%n;
     const section=decks.find(d=>d.road===road && u>=d.from && u<d.to);
-    const gap=road===cut && (u>=34 && u<40 || u>=101 && u<107);
+    const gap=section && fallen(section) || road===cut && (u>=34 && u<40 || u>=101 && u<107);
     const width=section?.width??(road===cut?44:inside(index)?66:76);
     const fenced=road===route && !open(index);
     const offset=section?platformOffset(section,time):0;
@@ -204,14 +210,15 @@ export function buildSkyway(meta,mirror,layout,SURF){
   }
   const covers=(tile,x,y)=>Math.abs((x-tile.x)*tile.dx+(y-tile.y)*tile.dy)<tile.len/2 &&
     Math.abs((y-tile.y)*tile.dx-(x-tile.x)*tile.dy)<tile.w/2;
+  function fallen(d){return state.stage>1 && (d===decks[0] || (state.stage===3 && d===decks[2]))}
   function surfaceAt(x,y,hint){
     const {fenced,lateral,width}=locate(x,y,hint);
     if(fenced && Math.abs(lateral)>width)return SURF.WALL;
-    if(launchers.some(t=>covers(t,x,y)))return SURF.JUMP;
+    if(launchers.some(t=>covers(t,x,y)) || rescue.some((p,i)=>state.stage>i+1 && covers(p,x,y)))return SURF.JUMP;
     if(boosts.some(t=>covers(t,x,y)))return SURF.BOOST;
     return SURF.ROAD;
   }
-  return {...meta,...layout,mirror,tunnels,inside,anchor,route,cut,open,locate,surfaceAt,elevationAt,
+  return state={stage:1,rescue,fallen,...meta,...layout,mirror,tunnels,inside,anchor,route,cut,open,locate,surfaceAt,elevationAt,
     decks,launchers,boosts,rings,hazards,shortcuts:[cut],crossing,itemBoxes,decor:[],puddles:[],solids:[],
     bridge:[anchor(1),anchor(2)],underDeck:()=>false,cameraClearance:(x,y,dx,dy,arm)=>arm,
     minimap:{mapX:x=>32+(x-SKY_SIZE/2)*.0105,mapY:y=>32+(y-SKY_SIZE/2)*.0105},

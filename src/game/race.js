@@ -7,6 +7,7 @@ import { angleLerp, clamp, damp, wrapAngle, TAU } from '../engine/math.js';
 import { Kart, resolveKartCollisions, resolveSolidCollisions } from './kart.js';
 import { AIController } from './ai.js';
 import { GhostRun } from './ghost.js';
+import {power,roulette,updateStage} from './overdrive.js';
 import { hazardPose } from './skyway.js';
 import { FinishTape } from './replay.js';
 import { RACERS, DIFFICULTY_TUNING } from './data.js';
@@ -47,6 +48,7 @@ export class RaceScene {
   enter() {
     const game = this.game;
     this.track = game.track;
+    this.track.stage=1;this.track.changedAt=0;
     this.stands=this.track.decor?.filter(d=>d.type==='grandstand')||[];
     this.practice = this.mode === 'practice';
     this.sectors=this.practice && this.track.skyway ? [
@@ -222,6 +224,7 @@ export class RaceScene {
       const storm=this.track.id==='powder'?'SNOW':'RAIN';
       this.weather=Math.floor(this.raceTime/22)%2 ? storm : 'CLEAR';
     }
+    if(racing)updateStage(this);
     // controls + physics
     for (const kart of this.karts) {
       let ctl;
@@ -352,7 +355,7 @@ export class RaceScene {
           case 'trick':audio.sfx('spark');break;
           case 'trick_land':{
             audio.sfx('trick');
-            this.showMessage(this.views.find(v=>v.player===kart),'SPIN BOOST!', '#7cfff0',.74);
+            this.showMessage(this.views.find(v=>v.player===kart),(kart.perfect?'PERFECT ':kart.trickDir?'ROLL ':'SPIN ')+(kart.combo>1?'x'+kart.combo:'BOOST!'), '#7cfff0',.74);
             this.emitBoostFlames(kart);
             break;
           }
@@ -443,25 +446,25 @@ export class RaceScene {
   rollItem(kart) {
     const n = this.karts.length;
     const frac = n > 1 ? this.positionOf(kart) / (n - 1) : 1;
-    const table = [
-      ['turbo', 0.15 + 0.35 * frac],
-      ['puck', 0.35 - 0.12 * frac],
-      ['oil', 0.28 - 0.13 * frac],
-      ['shield', 0.22 - 0.1 * frac],
-    ];
-    let total = 0;
-    for (const [, w] of table) total += w;
-    let r = Math.random() * total;
-    for (const [item, w] of table) {
-      r -= w;
-      if (r <= 0) return item;
-    }
-    return 'turbo';
+    return roulette(frac);
   }
 
   tryUseItem(kart) {
     const item = kart.item;
     if (!item) return;
+    if(!['turbo','shield','puck','oil'].includes(item)){
+      const v=this.views.find(v=>v.player===kart);
+      if(!power(this,kart,item)){
+        if(v)this.showMessage(v,'CLEAR ROAD NEEDED','#ffdf8c',.64);
+        return;
+      }
+      kart.item=kart.stolen||null;kart.stolen=null;
+      if(v){
+        audio.sfx(item==='pulse'?'thud':'boost');
+        this.showMessage(v,item.toUpperCase()+'!', '#79ffe1',.68);
+      }
+      return;
+    }
     kart.item = null;
     switch (item) {
       case 'turbo':
@@ -578,7 +581,7 @@ export class RaceScene {
         const h=hazardPose(o,this.time);
         o.x=h.x;o.y=h.y;o.offset=h.side;
         for(const k of this.karts){
-          if(k.finished || k.fallT || k.hazardT || k.recoveryT || k.z>22)continue;
+          if(k.power==='phase' || k.finished || k.fallT || k.hazardT || k.recoveryT || k.z>22)continue;
           const x=k.x-o.x,y=k.y-o.y;
           if(Math.abs(x*p.dx+y*p.dy)>23 || Math.abs(y*p.dx-x*p.dy)>(o.kind===1?31:23))continue;
           k.hazardT=.8;
@@ -595,7 +598,7 @@ export class RaceScene {
       o.y=p.y+p.dx*o.offset;
       if(o.cooldown>0)continue;
       for(const k of this.karts){
-        if(k.finished || k.airborne || Math.hypot(k.x-o.x,k.y-o.y)>18)continue;
+        if(k.power==='phase' || k.finished || k.airborne || Math.hypot(k.x-o.x,k.y-o.y)>18)continue;
         o.cooldown=3;
         if(k.boostT<=0 && !k.shield){k.vx*=.76;k.vy*=.76}
         if(k.isPlayer)audio.sfx('thud');
@@ -612,7 +615,7 @@ export class RaceScene {
       for (const kart of this.karts) {
         if (kart.finished || kart.fallT || kart.z>32 || kart.item || kart.itemRoll > 0) continue;
         const dx = kart.x - box.x, dy = kart.y - box.y;
-        if (dx * dx + dy * dy < 20 * 20) {
+        if (dx * dx + dy * dy < (kart.power==='magnet'?105:20)**2) {
           box.respawn = 3;
           kart.itemRoll = 0.9;
           if (kart.isPlayer) audio.sfx('item_tick');
@@ -628,7 +631,7 @@ export class RaceScene {
     view.tunnelT = clamp(view.tunnelT + (this.playerInTunnel(k) ? 5 : -5) * dt, 0, 1);
     // reduced motion: camera tracks tighter, less swing
     const speed = clamp(k.speed / 225, 0, 1);
-    const ahead = this.track.samples?.[(k.sampleIdx + 15 + Math.round(speed*15)) % N_SAMPLES];
+    const ahead = k.branch?.points[Math.min(k.branch.points.length-1,Math.floor(k.branchU)+10)] || this.track.samples?.[(k.sampleIdx + 15 + Math.round(speed*15)) % N_SAMPLES];
     const curve = ahead ? wrapAngle(Math.atan2(ahead.y-k.y, ahead.x-k.x)-k.heading) : 0;
     const path = k.heading + Math.sin(curve);
     const travel = k.speed > 30 ? Math.atan2(k.vy,k.vx) : k.heading;

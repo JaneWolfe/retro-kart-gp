@@ -106,6 +106,12 @@ function sculpt(model,materials,steelMat,variant,kit){
   }else box(0,tail+.07,1.96,1.85,.09,.11,stripe);
   for(let j=-2;j<=2;j++) box(j*.17,.25,2.102,.036,.17,.05,0x43495b);
   for(const s of [-1,1]){
+    for(let j=0;j<4;j++){
+      box(s*(.49+.115*j),.302,2.107,.039,.14,.14,steel).rotation.x=-.27;
+      box(s*(.48+.116*j),.626,2.045,.083,.026,.026,stripe);
+    }
+    box(s*1.014,.441,.08,.036,.077,1.16,steel);
+    box(s*1.052,.329,-.21,.06,.054,1.45,stripe);
     if(wing){
       box(s*.61,(wing+tail)/2,1.88,.062,wing-tail,.12,black);
       box(s*1.04,wing,1.92,.05,.15,.38,paint);
@@ -188,7 +194,7 @@ export class Car {
     this.lamp=new T.MeshBasicMaterial({color:0xff2439});
     const glass=glossy(0x213859,100);
     Object.assign(glass,{envMap,combine:T.MixOperation,reflectivity:.43});
-    Object.assign(this.paint,{envMap,combine:T.MixOperation,reflectivity:.115});
+    Object.assign(this.paint,{envMap,combine:T.MixOperation,reflectivity:.18});
     glass.specular.setHex(0xbfdfff);
     const materials=new Map([[paint,this.paint],[stripe,this.stripe],[lamp,this.lamp],[0x253756,glass]]);
     const base=glossy(0xffffff);
@@ -284,6 +290,24 @@ export class Car {
     });
     mesh(this.body,new T.PlaneGeometry(.53,.158),new T.MeshBasicMaterial({map:plate})).position.set(0,.528,2.072);
     this.plate=plate;
+    this.wings=new T.Group();
+    this.body.add(this.wings);
+    for(const side of [-1,1]){
+      const wing=new T.BufferGeometry();
+      wing.setAttribute('position',new T.Float32BufferAttribute([
+        side*.7,1,-1,side*3.35,1.37,1.12,side*.7,1,1.28],3));
+      wing.computeVertexNormals();
+      mesh(this.wings,wing,this.stripe);
+      const fin=mesh(this.wings,new T.BoxGeometry(.065,.37,.48),this.paint);
+      fin.position.set(side*3.27,1.49,1.08);
+      const spar=mesh(this.wings,new T.BoxGeometry(.1,.095,3.4),this.paint);
+      spar.position.set(side*2,1.19,.068);spar.rotation.y=side*.897;
+    }
+    this.wave=mesh(this.root,new T.TorusGeometry(1,.023,6,48),new T.MeshBasicMaterial({
+      color:0x45ffeb,transparent:true,depthWrite:false}));
+    this.wave.rotation.x=-Math.PI/2;
+    this.wave.position.y=.32;
+    this.wave.visible=this.wings.visible=false;
     this.fire=new T.Group();
     this.body.add(this.fire);
     for(let i=0;i<4;i++){
@@ -364,16 +388,28 @@ export class Car {
     const roll=prefs.reducedMotion?0:k.roll||0;
     const pitch=prefs.reducedMotion?0:k.pitch||0;
     const trick=prefs.reducedMotion?0:k.trickAngle||0;
-    if(trick)this.root.rotateY(trick);
+    if(trick){
+      if(k.trickDir)this.root.rotateZ(trick*k.trickDir);
+      else this.root.rotateY(trick);
+    }
+    this.wings.visible=!!k.gliding;
+    this.wave.visible=k.waveT>0;
+    if(this.wave.visible){
+      this.wave.scale.setScalar(1+(1-k.waveT/.46)*16);
+      this.wave.material.opacity=k.waveT*2;
+    }
     if(k.fallT)this.root.rotateZ(k.fallT*1.45);
     this.body.rotation.set(pitch*.078+(k.vz||0)*.0006,0,roll*.086);
     this.headlight.color.setHex(track.sky==='NIGHT'||k.wet?0xfffbd6:0xccedff);
     this.body.position.y=prefs.reducedMotion?0:(k.heave||0)/9.6;
     this.steeringWheel.rotation.z=-(k.steering||0)*1.09;
     this.glow.visible=!this.ghost && !!k.braking;
-    this.driver.rotation.set(-pitch*.11,-(k.steering||0)*.56,roll*.23);
+    this.driver.rotation.set(-pitch*.13+(k.landT||0)*.45,-(k.steering||0)*.62+
+      (k.drift?k.drift.dir*.2:0),roll*.26+Math.sin(trick)*.25);
+    this.driver.position.y=.92+.055*Math.sin(trick*.5);
     this.lamp.color.setHex(k.braking?0xff9671:0xf51a37);
-    this.bubble.visible=!!k.shield;
+    this.bubble.visible=!!k.shield || !!k.power;
+    this.bubble.material.color.setHex(({magnet:0xffad18,phase:0xe577ff,surge:0xff5336,flight:0x66ffb1})[k.power]||0x66eaff);
     this.bubble.material.opacity=.21+.07*Math.cos(t*6);
     this.fire.visible=k.boostT>0 || (k.braking && k.speed>145 && Math.sin(32*t)>.6);
     if(this.fire.visible){
@@ -389,7 +425,7 @@ export class Car {
       w.pivot.rotation.y=w.front?-(k.steering||0)*.37:0;
       w.wheel.rotation.x=-(k.distance||0)/3.7;
       const bump=k.surface===2 && !prefs.reducedMotion ? .034*Math.sin(t*70+w.side):0;
-      w.pivot.position.y=.38+bump;
+      w.pivot.position.y=.38+bump+.026*roll*w.side+.014*(w.front?-1:1)*pitch;
     }
   }
 }

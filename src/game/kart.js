@@ -5,7 +5,7 @@ import { clamp, wrapAngle, TAU } from '../engine/math.js';
 import { nearestSampleIdx, N_SAMPLES, SURF, WORLD } from './track.js';
 
 const BASE_MAX_SPEED = 280;   // world units / s
-const ACCEL = 255;
+const ACCEL = 278;
 const BRAKE = 420;
 const REVERSE_MAX = 70;
 const DRAG = 1.1;             // exponential drag rate
@@ -35,7 +35,9 @@ export class Kart {
     this.vz = 0;
     this.jumpCooldown = 0;
     this.trick = this.trickAngle = this.tricks = this.fallT = this.falls = 0;
-    this.trickCooldown=0;
+    this.trickCooldown=this.airTime=this.combo=this.comboT=this.perfects=0;
+    this.powerT=this.waveT=0;
+    this.gliding=false;
     this.rings=0;
     this.collected=new Set();
     this.safeIdx=sampleIdx;
@@ -79,7 +81,8 @@ export class Kart {
 
   get maxSpeed() {
     let m = BASE_MAX_SPEED * this.racer.stats.speed * this.speedScale * this.engine;
-    if (this.boostT > 0) m *= 1.32;
+    if(this.power==='surge') m*=1.42;
+    else if (this.boostT > 0) m *= 1.32;
     else if (this.airborne) { /* no surface penalty in the air */ }
     else if (this.surface === SURF.GRASS) m *= GRASS_SPEED;
     else if (this.surface === SURF.DIRT) m *= DIRT_SPEED;
@@ -89,7 +92,7 @@ export class Kart {
 
   // Spin out (puck/oil hit). Returns false if shielded or recently spun.
   spinOut() {
-    if (this.fallT || this.recoveryT || this.spinT > 0 || this.spinCooldown > 0 || this.airborne) return false;
+    if (this.power==='phase' || this.fallT || this.recoveryT || this.spinT > 0 || this.spinCooldown > 0 || this.airborne) return false;
     if (this.shield) {
       this.shield = false;
       this.events.push('shield_pop');
@@ -119,6 +122,10 @@ export class Kart {
       return;
     }
     if (ctl.recover && racing && !this.recoveryT) this.recover(track);
+    if((this.powerT-=dt)<=0)this.power=null;
+    this.waveT=Math.max(0,this.waveT-dt);
+    this.comboT=Math.max(0,this.comboT-dt);
+    if(!this.comboT || this.spinT>0 || this.impactT>0)this.combo=0;
     this.trickCooldown=Math.max(0,this.trickCooldown-dt);
     this.hazardT=Math.max(0,this.hazardT-dt);
     this.recoveryT=Math.max(0,this.recoveryT-dt);
@@ -159,6 +166,7 @@ export class Kart {
     if(racing && ctl.jump && this.spinT<=0){
       if(this.airborne && this.z>6 && this.vz>-60 && !this.trick && this.trickCooldown<=0){
         this.trick=1;
+        this.trickDir=Math.abs(ctl.steer)>.35?Math.sign(ctl.steer):0;
         this.trickDuration=(this.vz+Math.sqrt(this.vz**2+2*GRAVITY*this.z))/GRAVITY;
         this.events.push('trick');
       }else if(!this.airborne && this.jumpCooldown<=0 && this.speed>18){
@@ -167,9 +175,15 @@ export class Kart {
     }
     // ---- airborne arc (ramp jumps) ----
     if (this.z > 0 || this.vz !== 0) {
+      this.airTime+=dt;
+      const flying=this.power==='flight';
+      this.gliding=!this.deckJump && (flying || (ctl.glide && this.vz<0 && this.airTime<1.62 && this.speed>65));
+      if(flying && !this.deckJump)this.vz=clamp((42-this.z)*6,-45,100);
+      else if(this.gliding)this.vz=Math.max(this.vz,-32);
       this.z += this.vz * dt;
       this.vz -= GRAVITY * dt;
       if (this.z <= 0) {
+        this.gliding=this.deckJump=false;
         this.heaveV = Math.max(-64,this.vz*.33);
         this.z = 0;
         this.vz = 0;
@@ -190,7 +204,7 @@ export class Kart {
     // Damped spring in world units. The suspension absorbs landings and kerbs.
     const bump = this.surface===SURF.CURB ? .85 : this.surface===SURF.GRASS ? 1.3 : 0;
     const roadInput = this.airborne ? .65 : bump*Math.sin(this.distance*.16)*Math.min(1,Math.abs(this.speed)/100);
-    this.heaveV += ((roadInput-this.heave)*435-this.heaveV*21)*dt/this.inertia;
+    this.heaveV += ((roadInput-this.heave)*435-this.heaveV*(this.landT?25:19))*dt/this.inertia;
     this.heave += this.heaveV*dt;
     if (this.surface === SURF.BOOST && this.padCooldown <= 0 && !this.airborne && racing) {
       this.boostT = Math.max(this.boostT, 0.85);
@@ -198,15 +212,17 @@ export class Kart {
       this.events.push('boost');
     }
     // ramp launch
-    if (this.surface === SURF.JUMP && !this.airborne && this.jumpCooldown <= 0 && racing) {
+    const rescue=track.stage>1 && this.sampleIdx>=track.crossing-6 && this.sampleIdx<track.crossing+28;
+    if (this.surface === SURF.JUMP && (!this.airborne || (rescue && !this.deckJump)) && (rescue || this.jumpCooldown <= 0) && racing) {
       const sp = Math.hypot(this.vx, this.vy);
-      if (sp > BASE_MAX_SPEED * 0.3) {
+      if (sp > BASE_MAX_SPEED * 0.3 || (rescue && sp>1)) {
         if(track.skyway){
           // A magnetic kicker gives slow classes enough carry for a full gap.
-          const floor=track.locate(this.x,this.y,this.sampleIdx).road===track.cut?284:222;
+          const floor=rescue?336:track.locate(this.x,this.y,this.sampleIdx).road===track.cut?284:222;
           if(sp<floor){this.vx*=floor/sp;this.vy*=floor/sp}
           this.boostT=Math.max(this.boostT,.9);
-          this.launch(222,.98);
+          this.launch(rescue?262:222,.98);
+          this.deckJump=rescue;
         }else this.launch(Math.min(240,110+sp*.42),.5);
       }
     }
@@ -246,7 +262,7 @@ export class Kart {
     const steer = this.isPlayer ? this.steering : ctl.steer;
     const speedFactor = (1 + .46*Math.max(0,this.engine-1)) * clamp(speedMag / 55, 0, 1) * (1 - clamp(speedMag / (BASE_MAX_SPEED * 1.4), 0, 1) * 0.35);
     if (this.airborne) {
-      const yaw=steer*dt*1.27;
+      const yaw=steer*dt*(this.gliding?1.66:1.27);
       this.heading+=yaw;
       const vx=this.vx,vy=this.vy;
       this.vx=vx*Math.cos(yaw)-vy*Math.sin(yaw);
@@ -254,7 +270,7 @@ export class Kart {
     } else if (this.drift) {
       const d = this.drift.dir;
       // Countersteer opens the radius without cancelling a charged slide.
-      const turn = d * (1.10 + 0.66 * clamp(steer * d, -1, 1));
+      const turn = d * (1.09 + 0.77 * clamp(steer * d, -1, 1));
       this.heading += turn * TURN_RATE * 0.68 * speedFactor * dt;
     } else {
       const rev = this.speed < -5 ? -1 : 1;
@@ -282,7 +298,7 @@ export class Kart {
     if (racing) {
       // throttle only pushes below the cap, so the cap actually holds
       if (ctl.throttle > 0 && !ctl.brake && fwd < cap) {
-        const launch = (1.26-.41*fwd/cap+.13*this.draft)/this.inertia *
+        const launch = (1.33-.49*fwd/cap+.13*this.draft)/this.inertia *
           (1-.12*this.slip)*(this.puddle ? .76 : 1);
         fwd += (fwd < 0 ? BRAKE : ACCEL * launch * Math.sqrt(this.engine)) * ctl.throttle * dt;
       }
@@ -301,15 +317,17 @@ export class Kart {
     if (this.spinT > 0) fwd *= Math.exp(-2.4 * dt); // spinning sheds speed fast
     if (fwd > cap && !this.airborne) fwd += (cap - fwd) * Math.min(1, 6 * dt);
 
+    // The powered crossing has a fixed carry, independent of braking and class.
+    if(this.deckJump)fwd=track.length/track.samples.length*18.4;
     const range = Math.min(1,Math.abs(fwd)/(BASE_MAX_SPEED*this.engine*this.racer.stats.speed));
     this.gear = fwd < -1 ? -1 : Math.min(6,1+Math.floor(range*5.2));
     const rpm = this.boostT>0 ? 1 : .14 + .82*(this.gear===1 ? range*5.2 : .5+.5*(range*5.2%1));
     this.rev += (rpm-this.rev)*Math.min(1,dt*13);
     // lateral grip (drifting slides, grass/dirt slide a bit, air has none)
-    let gripRate = 9 * grip;
+    let gripRate = (9.5 + 1.8*this.braking) * grip;
     if (this.airborne) gripRate = 0.1;
     else if (this.surface === SURF.ICE) gripRate = this.drift ? 1.45 : 2.6;
-    else if (this.drift) gripRate = (3.3+Math.max(0,-steer*this.drift.dir)*1.65) * grip;
+    else if (this.drift) gripRate = (3.6+Math.max(0,-steer*this.drift.dir)*2.25) * grip;
     else if (this.surface === SURF.GRASS) gripRate = 4.5;
     else if (this.surface === SURF.DIRT) gripRate = 6;
     if (this.wet && !this.airborne) gripRate *= this.puddle ? .56 : .89;
@@ -321,9 +339,9 @@ export class Kart {
     if (this.drift) lat -= this.drift.dir * 36 * dt;
 
     // Spring and damper responses for longitudinal and lateral weight transfer.
-    const acceleration=clamp((fwd-this.speed)/(dt*320),-1,1);
+    const acceleration=clamp((fwd-this.speed)/(dt*295),-1,1);
     const corner=clamp(lat/128-steer*speedMag/620+bank*1.8,-1,1);
-    this.loadRate+=((acceleration-this.load)*175/this.inertia-21*this.loadRate)*dt;
+    this.loadRate+=((acceleration-this.load)*175/this.inertia-19*this.loadRate)*dt;
     this.rollRate+=((corner-this.roll)*149/this.inertia-18*this.rollRate)*dt;
     this.load+=this.loadRate*dt;
     this.pitch=this.load;
@@ -387,7 +405,8 @@ export class Kart {
         for(const ring of track.rings){
           if(this.collected.has(ring.idx))continue;
           const dx=this.x-ring.x,dy=this.y-ring.y;
-          if(Math.abs(dx*ring.dx+dy*ring.dy)>6 || Math.hypot(dy*ring.dx-dx*ring.dy,this.z-41)>30)continue;
+          const reach=this.power==='magnet'?86:30;
+          if(Math.abs(dx*ring.dx+dy*ring.dy)>7 || Math.hypot(dy*ring.dx-dx*ring.dy,this.z-41)>reach)continue;
           this.collected.add(ring.idx);
           this.rings++;
           this.boostT=Math.max(this.boostT,1.34);
@@ -421,8 +440,13 @@ export class Kart {
     if(this.pendingTrick){
       this.pendingTrick=false;
       this.tricks++;
-      this.trickCooldown=1.25;
-      this.boostT=Math.max(this.boostT,.76);
+      this.combo=Math.min(5,this.combo+1);
+      this.comboT=5;
+      this.perfect=Math.abs(this.steering)<.17 && Math.abs(lat)<18 && !ctl.brake &&
+        ![SURF.DIRT,SURF.GRASS,SURF.WALL].includes(this.surface);
+      if(this.perfect)this.perfects++;
+      this.trickCooldown=.68;
+      this.boostT=Math.max(this.boostT,.62+.14*this.combo+(this.perfect?.32:0));
       this.events.push('trick_land');
     }
     if (racing && !this.finished) {
@@ -456,6 +480,7 @@ export class Kart {
   }
 
   launch(velocity,cooldown){
+    this.airTime=0;this.deckJump=false;
     this.vz=velocity;
     this.z=.01;
     this.jumpCooldown=cooldown;
@@ -466,6 +491,8 @@ export class Kart {
 
   recover(track) {
     if(track.skyway)this.sampleIdx=this.safeIdx;
+    this.deckJump=false;
+    this.power=null;this.powerT=this.comboT=this.combo=0;this.gliding=false;
     this.fallT=this.trick=this.trickAngle=0;
     this.onCut=false;
     this.pendingTrick=false;
@@ -520,7 +547,7 @@ export function resolveKartCollisions(karts) {
   for (let i = 0; i < karts.length; i++) {
     for (let j = i + 1; j < karts.length; j++) {
       const a = karts[i], b = karts[j];
-      if (a.fallT||b.fallT||a.recoveryT||b.recoveryT)continue;
+      if (a.power==='phase'||b.power==='phase'||a.fallT||b.fallT||a.recoveryT||b.recoveryT)continue;
       if (Math.abs(a.z+(a.roadHeight||0)-b.z-(b.roadHeight||0)) > 10) continue;
       let dx = b.x - a.x, dy = b.y - a.y;
       let d = Math.hypot(dx, dy);

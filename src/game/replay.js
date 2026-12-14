@@ -4,7 +4,7 @@ import {angleLerp} from '../engine/math.js';
 const capacity=240;
 const CAMERAS=['AUTO','CHASE','TRACKSIDE','AERIAL','FRONT'];
 const fields=['x','y','z','zOff','heading','spinAngle','sampleIdx','steering','speed',
-  'trickAngle','fallT','recoveryT','distance','roll','pitch','heave','vz','braking','shield','boostT','surface'];
+  'trickAngle','trickDir','gliding','power','waveT','fallT','recoveryT','distance','roll','pitch','heave','vz','braking','shield','boostT','surface'];
 
 export class FinishTape {
   constructor(full=false){
@@ -29,6 +29,7 @@ export class FinishTape {
     }
     const frame=this.frames[this.next]??={karts:[],particles:[],trails:[],time:0};
     frame.time=race.time;
+    frame.stage=race.track?.stage;frame.changedAt=race.track?.changedAt;
     frame.weather=race.weather;
     frame.obstacles=race.track?.skyway ? [] : race.obstacles?.map(({x,y,cooldown})=>({x,y,cooldown}));
     race.karts.forEach((k,i)=>{

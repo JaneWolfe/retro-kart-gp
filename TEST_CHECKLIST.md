@@ -1,3 +1,17 @@
+# Overdrive: BH checkpoint before BI
+
+- 52 tests, including 24 mirrored/class bridge crossings, the previous 24
+  shortcut runs, perfect landings, gliding and all 12 item activations.
+- The first full pass failed at Halo Heights. Braking for the second bend
+  made the magnetic launch fall short. Fixed the carry and reran the suite.
+- tools/playtest.mjs with extended:true passed 154 finishes across 14 tracks,
+  including class, mirror, replay, points and camera clearance checks. Two
+  player wall contacts across the 140 individual runs, both mirrored 200cc.
+- Desktop Chrome at 1280x800: 60 measured frame intervals per track after
+  warmup, 60 fps rounded, p95 16.7-16.8 ms, changing canvas pixels on all.
+  Inspected near/glide, far/inverted, high/stacked, side-by-side bonnet,
+  cockpit at 390x844 and rain. Not a test on physical mobile hardware.
+
 # Skybreak GP
 
 - [x] 49 automated tests including moving-platform support, jump clearance,

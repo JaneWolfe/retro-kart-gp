@@ -138,7 +138,7 @@ export const CONTROL_ROWS = [
   ['PAD: STICK', 'STEER + MENUS'],
   ['PAD: A / B', 'GAS+SELECT / BRAKE'],
   ['PAD: X LB RT', 'ITEM / DRIFT / GAS'],
-  ['V / G / PAD RB', 'JUMP OR TRICK: P1 / P2 / P1'],
+  ['V / G / PAD RB', 'JUMP / TRICK / HOLD TO GLIDE'],
   ['PAD: START SEL', 'PAUSE / BACK'],
   ['PAD: L3 R3', 'RECOVER / CAMERA'],
   ['P2: WASD', 'DRIVE'],

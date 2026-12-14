@@ -1,7 +1,7 @@
 import { TRACKS, SKY_ROUTES } from './data.js';
 
 import {readSave,writeSave} from '../engine/storage.js';
-const KEY = 'skybreak-1-career';
+const KEY = 'overdrive-1-career';
 const validCareer=s=>s?.records && typeof s.records==='object' && Array.isArray(s.medals)
   && s.medals.length===3 && (s.version!==2 || Array.isArray(s.awards));
 export const POINTS = [15,12,10,8,6,4,2,1];

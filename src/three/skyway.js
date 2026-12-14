@@ -215,9 +215,11 @@ export function skyCircuit(scene,b,t,sun,dome,reflection,cycle,sky){
     gantry(scene,b,t.samples[tube.a-4],'GRAVITY LOOP',t.accent,192,122);
   }
   const pads=[padTexture(false),padTexture(true)];
-  for(const p of [...t.launchers,...t.boosts]){
+  const kickers=[];
+  for(const p of [...t.launchers,...t.boosts,...t.rescue]){
     const height=p.ramp?5:0;
     const plate=mesh(scene,new T.PlaneGeometry(p.w,p.len),pads[Number(p.ramp)]);
+    if(t.rescue.includes(p))kickers.push(plate);
     plate.position.set(p.x,p.elevation+.9+height/2,p.y);
     plate.rotation.set(-Math.PI/2+Math.atan(height/p.len)+p.grade,-Math.PI/2-Math.atan2(p.dy,p.dx),0,'YXZ');
   }
@@ -243,13 +245,16 @@ export function skyCircuit(scene,b,t,sun,dome,reflection,cycle,sky){
     spin.push(time=>inner.rotation.z=time*1.8);
   }
   scenery(scene,b,t,night,rng,spin);
+  spectators(scene,t,spin);
   b.finish();
   const fog=scene.fog.color.clone(),base=sun.intensity;
   return {scene,sun,dome,reflection,release(){},reflectLake(){},animate(time,weather){
     const clock=t.clock;
+    kickers.forEach((o,i)=>o.visible=t.stage>i+1);
     for(const {root,d,p} of plates){
       const slide=platformOffset(d,clock);
-      root.position.set(-p.dy*slide,0,p.dx*slide);
+      root.position.set(-p.dy*slide,t.fallen(d)?-Math.min(550,460*(clock-t.changedAt)**2):0,p.dx*slide);
+      root.visible=!t.fallen(d)||root.position.y>-490;
     }
     for(const update of obstacles)update(clock);
     for(const update of spin)update(time);
@@ -360,5 +365,33 @@ function scenery(scene,b,t,night,rng,spin){
     const face=mesh(scene,new T.PlaneGeometry(57,20),bend>0?arrows:reverse);
     face.position.set(p.x-p.dy*d,p.elevation+27,p.y+p.dx*d);
     face.rotation.y=-Math.atan2(p.dy,p.dx)-Math.PI/2+Math.sign(bend)*.66;
+  }
+}
+
+function spectators(scene,t,spin){
+  const palette=[0xff5158,0x17edcd,0xffae1b,0xdb4be1,0xfff4a1];
+  for(const side of [-1,1]){
+    const p=t.samples[9],root=new T.Group();
+    root.rotation.y=-Math.atan2(p.dy,p.dx);
+    root.position.set(p.x-p.dy*side*134,0,p.y+p.dx*side*134);
+    scene.add(root);
+    const grand=new Batch(root,600);
+    for(let j=0;j<3;j++)grand.box(0,9+j*7,j*side*19,248,18+j*14,21,0x30365a);
+    grand.box(0,91,17*side,263,6,90,t.trim);
+    for(const x of [-117,117])grand.box(x,42,43*side,6,97,6,0x262849);
+    grand.finish();
+    for(let j=0;j<3;j++){
+      const row=new T.Group(),b=new Batch(row);
+      root.add(row);
+      for(let i=0;i<14;i++){
+        const x=i*17-110,y=26+14*j,z=j*side*19;
+        b.box(x,y,z,10,13,8,palette[(i+j)%5]);
+        b.orb(x,y+10,z,5,5,5,0xffc690);
+        b.box(x,y+14,z,11,4,11,palette[(i+3)%5]);
+        b.box(x+6,y+11,z,3,14,3,0xffc690);
+      }
+      b.finish();
+      spin.push(time=>row.position.y=2+2*Math.sin(time*6+2*j));
+    }
   }
 }

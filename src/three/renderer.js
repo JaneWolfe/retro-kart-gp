@@ -109,6 +109,15 @@ function effects(scene,track){
         particles.setColorAt(particles.count++,color.set(c));
       }
       if(r){
+        if(!r.calm)for(const k of r.karts){
+          if(!k.gliding && !(k.boostT>0))continue;
+          const dx=Math.cos(k.heading),dy=Math.sin(k.heading);
+          for(let i=0;i<12;i++){
+            const u=(t*2.6+i*.37)%1,d=20+u*72,l=(i%2?1:-1)*(k.gliding?32:7+u*5);
+            particle(k.x-d*dx-l*dy,track.elevationAt(k.x,k.y,k.sampleIdx)+k.z+(k.gliding?11:4)+u*4,
+              k.y-d*dy+l*dx,16*(1-u),.6,.7,i%3?'#47ffff':'#fffaf2',-k.heading);
+          }
+        }
         for(const p of r.pucks){
           const angle=Math.atan2(p.vy,p.vx);
           for(let j=1;j<5;j++){
@@ -205,6 +214,8 @@ export class Renderer {
     const {camera,webgl:w}=this;
     const track=game.track;
     const weather=race?.weather||game.weather;
+    track.stage=race?.stage??(race?track.stage:1);
+    if(race?.changedAt!=null)track.changedAt=race.changedAt;
     track.moveBridge(race?.time??t);
     this.env.animate(t,weather);
     this.fx.update(race,t);
@@ -247,6 +258,7 @@ export class Renderer {
         car.shadow.position.y=.018;
         car.shadow.material.opacity=1;
         car.lamp.color.setHex(0xfe2041);
+        car.wings.visible=car.wave.visible=false;
         car.fire.visible=car.bubble.visible=car.glow.visible=false;
         car.steeringWheel.rotation.z=-.23;
         car.body.position.y=s instanceof SelectScene ? .008*Math.cos(t*3):0;

@@ -15,6 +15,7 @@ export class AIController {
     this.lineOffset = ((seed % 3) - 1) * 16;
     this.attack = [.5,.25,.85,.6,.92,.35,.72,.45][seed%8];
     this.defense = [.3,.8,.4,.65,.2,.7,.6,.85][seed%8];
+    this.style=['apex','guard','stunt','apex','hunter','guard','stunt','hunter'][seed%8];
     this.errorAt = 12+seed*3.8;
     this.error = 0;
     this.passOffset = 0;
@@ -45,8 +46,9 @@ export class AIController {
     const k = this.kart, t = this.track;
     const speed = Math.hypot(k.vx, k.vy);
 
-    if(k.fallT)return {throttle:0,brake:0,steer:0};
-    let jump=!!(k.airborne && !k.trick && k.vz>25 && k.z>18 && this.skill>.92);
+    if(k.fallT){this.scPath=null;this.scCooldown=8;return {throttle:0,brake:0,steer:0}}
+    if(k.finished)return {throttle:0,brake:0,steer:0};
+    let jump=!!(k.airborne && !k.trick && k.vz>25 && k.z>18 && (this.skill>.92||this.style==='stunt'));
     if (this.scCooldown > 0) this.scCooldown -= dt;
 
     // stuck → back up briefly
@@ -71,10 +73,10 @@ export class AIController {
     }
 
     // maybe commit to a shortcut (high difficulty only)
-    if (!this.scPath && this.scCooldown <= 0 && race?.allowShortcuts && t.shortcuts) {
+    if (!this.scPath && this.scCooldown <= 0 && (race?.allowShortcuts || (this.skill>=.91 && this.style==='stunt' && t.skyway)) && t.shortcuts) {
       for (const sc of t.shortcuts) {
         const d = (sc.entry - k.sampleIdx + N_SAMPLES) % N_SAMPLES;
-        if (d > 12 && d < 20 && Math.random() < .02 + .023*this.attack) {
+        if (d > 12 && d < 20 && Math.random() < (this.style==='guard'?.005:.012+this.attack*.032)) {
           this.scPath = { pts: sc.points, exit: sc.exit, i: 1, until: time + (t.skyway?17:9) };
           this.drifting = false;
           break;
@@ -136,7 +138,7 @@ export class AIController {
         // Remember the driver who just got past, even after they leave the tow.
         if(rival===this.lastChaser && gap>=0 && time>2){
           this.rival=rival;
-          this.rivalUntil=time+7;
+          this.rivalUntil=time+(this.style==='hunter'?14:7);
         }
       }
       this.lastChaser=chaser;
@@ -158,7 +160,7 @@ export class AIController {
           pass=clamp(lane-this.lineOffset*.72,-24,24);
         }
       }else if(chaser && back < -38 && chaser.speed>k.speed && this.skill>=.93 && Math.abs(bend)>.08){
-        pass=Math.sign(bend)*(12+this.defense*19);
+        pass=Math.sign(bend)*(this.style==='guard'?33:12+this.defense*19);
       }
       for(const obstacle of race?.obstacles||[]){
         const range=(obstacle.idx-k.sampleIdx+N_SAMPLES)%N_SAMPLES;
@@ -171,7 +173,7 @@ export class AIController {
       // Occasionally miss an apex, then progressively correct the line.
       if(time>=this.errorAt && Math.abs(bend)>.12){
         this.errorAt=time+21+13*this.skill+this.attack*9;
-        this.error=-Math.sign(bend)*(14+this.attack*12);
+        this.error=-Math.sign(bend)*(this.style==='apex'?9:14+this.attack*12);
       }
       this.error*=Math.exp(-2.3*dt);
       this.passOffset += (pass-this.passOffset)*dt*4;
@@ -229,6 +231,10 @@ export class AIController {
         else if (k.item === 'shield') useItem = true;
         else if (k.item === 'puck' && race) useItem = this.targetAhead(race) != null;
         else if (k.item === 'oil' && race) useItem = this.chaserBehind(race) != null;
+        else if(k.item==='pulse'||k.item==='siphon')useItem=race?.karts.some(o=>o!==k && Math.hypot(o.x-k.x,o.y-k.y)<145);
+        else if(k.item==='flight'||k.item==='vault'||k.item==='warp')useItem=!this.scPath && !k.airborne && turnAmt<.17 && !t.inside?.(k.sampleIdx);
+        else if(k.item==='surge')useItem=turnAmt<.19;
+        else if(k.item==='phase'||k.item==='magnet')useItem=true;
         if (useItem) this.itemDelay = 2 + Math.random() * 3;
       }
     }
