@@ -36,7 +36,7 @@ test('cup points follow driver IDs, then wins and most recent finish break ties'
   assert.equal(cup.next.id,'powder');
   cup.score(results([1,0,3,2]));
   assert.equal(cup.rows[0].racer, RACERS[1]);
-  assert.equal(cup.rows[0].points, 16);
+  assert.equal(cup.rows[0].points, 27);
   assert.equal(cup.next.id, 'coast');
   for(let i=0;i<4;i++)cup.score(results([0,2,3,1]));
   assert.equal(cup.next.id,'sunset');
@@ -44,8 +44,8 @@ test('cup points follow driver IDs, then wins and most recent finish break ties'
   cup.score(results([1,2,3,0]));
   assert.equal(cup.next, undefined);
   assert.deepEqual(cup.places, [1,2,1,1,1,1,1]);
-  assert.equal(cup.rows[0].points, 66);
-  assert.equal(cup.rows.reduce((sum,r)=>sum+r.points,0), 140);
+  assert.equal(cup.rows[0].points, 102);
+  assert.equal(cup.rows.reduce((sum,r)=>sum+r.points,0), 315);
 });
 
 test('career records persist by circuit and mode, and only completed cups award medals', () => {

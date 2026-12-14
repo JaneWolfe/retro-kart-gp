@@ -14,7 +14,33 @@
   layouts for height, wall and solid conflicts. Inspected Sunset's last turn,
   Neon's lower deck, Gale at night, the tunnel, a ramp and a foundry crest.
 
-# Championship Edition
+## BB checks
+
+- Run `node --experimental-default-type=module --test tests/*.test.mjs`.
+  43 tests passed, including field sizes, practice, passing commitments,
+  rival memory, part selection and replay camera changes.
+- In a clean browser profile on localhost, run
+  `await (await import('./tools/playtest.mjs')).playtest({extended:true})`.
+  The harness writes local career data. 121 simulated finishes: 66 standard
+  races and trials, 44 mirrored runs including eleven five-lap 200cc races,
+  plus eleven World Tour rounds. Full and finish replay, seeking and scoring
+  checks passed. No player wall impacts reported in the 110 individual runs.
+- Repeated AX frame checks on the eleven circuits after AY to BA, including
+  split screen and mobile-sized viewports. All produced moving frames and
+  averaged about 60 fps with 17 ms p95 over the short Chrome samples.
+- Checked showroom, starting grid and podium in portrait and landscape.
+  Moved the studio wall behind the podium camera, lowered the aerial shot
+  under bridge beams, and kept notifications off replay controls.
+- Tested the double-click file and index redirect without a server dependency:
+  changed wheels, drove Free Practice on Orbit Park, toggled rear view and
+  mirror, and reloaded to confirm the saved kit. Verified the older 1.0 launch
+  on localhost and recovery from malformed settings in a temporary profile.
+- On the four new tracks, Web Audio ran with advancing sequences, engine,
+  gear, rival and crowd signals. Headless checks cannot judge the subjective
+  mix. Physical phones, controllers and sustained low-end GPU sessions still
+  need hands-on testing.
+
+## Historical: Championship Edition 1.0
 
 ## AR checks
 

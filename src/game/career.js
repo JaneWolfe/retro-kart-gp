@@ -27,13 +27,12 @@ export class Championship {
 
   score(results) {
     if (!this.next) return;
-    const points = results.length===4 ? [10,6,3,1] : POINTS;
     this.places.push(results.findIndex(s => s.isPlayer) + 1);
     this.rows = results.map((s, i) => {
       const previous = this.rows.find(r => r.racer.id === s.racer.id);
       return {
-        racer: s.racer, isPlayer: s.isPlayer, gain: points[i],
-        points: (previous?.points || 0) + points[i],
+        racer: s.racer, isPlayer: s.isPlayer, gain: POINTS[i],
+        points: (previous?.points || 0) + POINTS[i],
         wins: (previous?.wins || 0) + Number(i === 0), place: i + 1,
       };
     }).sort((a, b) => b.points - a.points || b.wins - a.wins || a.place - b.place);

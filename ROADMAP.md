@@ -1,6 +1,25 @@
 # Retro Kart GP 3D: Championship Edition
 
-## AI to AR: Playtesting branch
+## AS to BB: Championship Edition 2.0
+
+| Phase | Implemented |
+| --- | --- |
+| AS | Standalone HTML, visible startup stages, retry and graphics recovery, settings and career backups. |
+| AT | Chassis inertia, steering response, suspension, lateral slip, wet and puddle traction. |
+| AU | Corner anticipation, load and impact responses, bonnet and cockpit views, independent live mirrors. |
+| AV | Custom wheels, spoilers, liveries and numbers, revised bodies, steering, lights and exhausts. |
+| AW | Day cycle, scenery, weather, road reflections, shadows, puddles and spray. |
+| AX | Elevation, banking, jumps, tunnels, shortcuts and four new circuits with distinct landmarks. |
+| AY | Committed passing, drafting, rivals and defending, configurable grids and unlimited practice. |
+| AZ | Chassis voices, gear cuts, tyre slip, positional sound, four circuit themes and final-lap accents. |
+| BA | Garage turntable, starting-grid close-up, HUD, animated podium and selectable replay cameras. |
+| BB | Automated race, launch, save, replay, graphics and performance checks; lower-cost mirror mode. |
+
+The mandatory [AX visual and performance checkpoint](TEST_CHECKLIST.md) passed
+before AY. Its playable commit is `3edb95e`. All content remains unlocked.
+Championship 1.0 is preserved in `milestones/championship/`.
+
+## AI to AR: Championship 1.0
 
 | Phase | Implemented |
 | --- | --- |

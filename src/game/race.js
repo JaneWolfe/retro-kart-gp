@@ -46,23 +46,25 @@ export class RaceScene {
   enter() {
     const game = this.game;
     this.track = game.track;
-    this.totalLaps = game.prefs.laps || 3;
-    this.itemsEnabled = this.mode !== 'tt';
-    this.ghost = this.itemsEnabled ? null : new GhostRun(game.ghosts);
+    this.stands=this.track.decor?.filter(d=>d.type==='grandstand')||[];
+    this.practice = this.mode === 'practice';
+    this.totalLaps = this.practice ? Infinity : game.prefs.laps || 3;
+    this.itemsEnabled = this.mode !== 'tt' && !this.practice;
+    this.ghost = this.mode === 'tt' ? new GhostRun(game.ghosts) : null;
     this.tuning = DIFFICULTY_TUNING[game.prefs.difficulty] || DIFFICULTY_TUNING.NORMAL;
     this.allowShortcuts = this.tuning.skill >= 0.98;
     this.calm = !!game.prefs.reducedMotion;
 
     const playerRacer = RACERS.find((r) => r.id === this.racerId) || RACERS[0];
     const index = RACERS.indexOf(playerRacer);
-    const others = this.mode === 'tt' ? [] : [1, 3, 6, 2, 4, 5, 7].map(offset =>
+    const others = !this.itemsEnabled ? [] : [1, 3, 6, 2, 4, 5, 7].map(offset =>
       RACERS[(index + offset) % RACERS.length]);
     if (this.split) {
       const second = others.findIndex(r => r.id === this.secondId);
       if (second > 0) others.unshift(...others.splice(second, 1));
       this.vertical = game.display.mode === 'crt';
     }
-    const lineup = [playerRacer, ...others];
+    const lineup = [playerRacer, ...others.slice(0,(game.prefs.rivals??7)+Number(this.split))];
     const grid = this.track.startGrid(lineup.length);
 
     this.karts = lineup.map((racer, i) => new Kart({
@@ -192,7 +194,7 @@ export class RaceScene {
       if (this.countdownT <= 0) {
         this.phase = 'racing';
         audio.sfx('go');
-        audio.playMusic(['sunset','sakura','wind','forge','orbit'].includes(this.track.id) ? 'race' : this.track.id);
+        audio.playMusic(this.track.id==='sunset' ? 'race' : this.track.id);
         for(const v of this.views){
           const launch=v.launch && v.gas;
           if(launch){v.player.boostT=1.1;audio.sfx('boost')}
@@ -274,7 +276,7 @@ export class RaceScene {
     this.lastPlace = place;
     const sp = clamp(Math.abs(driver.speed) / 300, 0, 1);
     audio.engineUpdate(this.phase==='countdown'?(activeView.gas ? .67:0):.64*sp+.36*driver.rev, {
-      listener: driver,
+      listener: driver, stands:this.stands, finalLap:driver.lap===this.totalLaps,
       setting: this.track.id, rain: this.weather === 'RAIN',
       rivals: this.karts.filter(k => k !== driver),
       tunnel: activeView.tunnelT,
@@ -296,7 +298,7 @@ export class RaceScene {
         this.ai.set(k, new AIController(k, this.track, 0.9, 0));
       }
     }
-    if(racing && this.mode!=='demo' && this.phase!=='finished'){
+    if(racing && !this.practice && this.mode!=='demo' && this.phase!=='finished'){
       this.tape.record(this);
       this.fullTape.record(this);
     }
@@ -332,6 +334,10 @@ export class RaceScene {
           case 'lap': {
             const view = this.views.find(v => v.player === kart);
             view.lapPopupT = 2.5;
+            if(this.practice && kart.lapTimes.length){
+              view.best=Math.min(view.best??Infinity,kart.lapTimes.at(-1));
+              if(kart.lapTimes.length>2)kart.lapTimes.shift();
+            }
             if (kart.lap === this.totalLaps) {
               this.showMessage(view, 'FINAL LAP!', '#ff8040');
               audio.sfx('final_lap');

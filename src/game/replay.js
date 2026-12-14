@@ -2,18 +2,23 @@ import {angleLerp} from '../engine/math.js';
 
 // A rolling 30 Hz finish and a bounded, progressively sampled full recording.
 const capacity=240;
+const CAMERAS=['AUTO','CHASE','TRACKSIDE','AERIAL','FRONT'];
 const fields=['x','y','z','zOff','heading','spinAngle','sampleIdx','steering','speed',
   'distance','roll','pitch','heave','vz','braking','shield','boostT','surface'];
 
 export class FinishTape {
   constructor(full=false){
     this.full=full;
+    this.camera=0;
     this.step=2;
     this.frames=[];
     this.next=0;
     this.tick=0;
     this.elapsed=0;
   }
+  get cameraName(){return CAMERAS[this.camera]}
+  get shot(){return this.camera || 1+Math.floor(this.elapsed/3.5)%4}
+  cycleCamera(){this.camera=(this.camera+1)%CAMERAS.length}
   record(race){
     if(this.tick++%this.step)return;
     // Keep the entire timeline, reducing sampling frequency for long sessions.

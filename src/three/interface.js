@@ -64,7 +64,13 @@ export class Interface {
     const c=this.ctx, m=c.getTransform();
     const color=selected?ink:'white';
     this.slab(x,y,w,h,selected?yellow:panel);
-    if(selected)this.slab(x+2,y,h*.26,h,'#ff6631');
+    if(selected){
+      this.slab(x+2,y,h*.26,h,'#ff6631');
+      const slide=this.game.prefs.reducedMotion?0:Math.sin((this.game.scene.t||0)*5)*2;
+      if(run && label && !value && w>210)for(let i=0;i<3;i++){
+        this.slab(x+w-h*(1.18-i*.21)+slide,y+h*.23,h*.17,h*.54,'#ff9a23');
+      }
+    }
     this.text(label,x+h*.44,y+h*.52,h*.43,color,'left',w*(value ? .52:.8),true);
     if(label!=='II')this.text(value||'>',x+w-h*.33,y+h*.51,value?h*.37:h*.5,selected?ink:aqua,'right',w*.36,true);
     if(run)this.hits.push({x:(x*m.a+m.e)/this.ratio,y:(y*m.d+m.f)/this.ratio,w:w*m.a/this.ratio,h:h*m.d/this.ratio,run});
@@ -113,6 +119,7 @@ export class Interface {
       this.button('-5s',W/2-140,H-66,76,41,()=>action('left'));
       this.button('+5s',W/2+64,H-66,76,41,()=>action('right'));
       this.button('BACK',W-127,16,113,42,back,true);
+      this.button(tape.cameraName,14,65,Math.min(174,W-90),39,()=>action('camera'),false,'C');
       c.fillStyle=yellow;c.fillRect(0,H-5,W*tape.elapsed/tape.duration,5);
     }else if(s instanceof RaceScene){
       const w=s.vertical?W/2:W,h=s.split&&!s.vertical?H/2:H;
@@ -136,10 +143,14 @@ export class Interface {
         c.restore();
       }else if(s.mode!=='demo'){
         const n=Math.min(42,W*.08,H*.12);
-        if(!s.flyby)this.button('II',W/2-n*.62,s.views.some(v=>v.camMode===4)?H*.70-n:H-n-8,n*1.24,n,()=>action('pause'));
+        if(!s.flyby){
+          const cockpit=s.views.some(v=>v.camMode===4&&!v.rear);
+          const x=cockpit?W-n*1.24-14*Math.min(1.4,w/490,h/365):W/2-n*.62;
+          this.button('II',x,cockpit?82*Math.min(1.4,w/490,h/365)+38:H-n-8,n*1.24,n,()=>action('pause'));
+        }
       }
     }else this.menu(s,W,H);
-    if(game.toastT>0){
+    if(game.toastT>0 && !s.replay){
       this.slab(W/2-145,H-53,290,36,ink);
       this.text(game.toastText,W/2,H-34,16,yellow,'center',268);
     }
@@ -162,7 +173,9 @@ export class Interface {
     const start=-190;
     const txt=(l,yy,size=22,color='white')=>this.text(l,0,yy,size,color,'center',full?560:380,true);
     const heading=label=>{
-      this.slab(-180,-249,55,7,yellow);
+      const motion=game.prefs.reducedMotion ? 1:clamp((s.t??1)*4,0,1);
+      this.slab(-180,-249,55+82*(1-motion)**2,7,yellow);
+      this.slab(-118+82*(1-motion)**2,-249,22,7,aqua);
       this.text(label,-181,-207,46,'white','left',385,true);
     };
     const go=(label='CONTINUE',yy=207)=>this.button(label,start,yy,380,54,next,true);
@@ -182,12 +195,13 @@ export class Interface {
       this.text('GP',-2,64,100,yellow,'left',160,true);
       this.slab(163,31,115,64,'#f64732');
       this.text('3D',219,66,56,'white','center',100,true);
-      this.text('CHAMPIONSHIP EDITION',7,117,20,'white','left',303,true);
+      this.text('CHAMPIONSHIP EDITION',7,117,20,'white','left',264,true);
+      this.text('2.0',284,117,24,aqua,'left',58,true);
       c.restore();
       MENU_ITEMS.forEach((l,i)=>this.button(l,start+(i===0?10:0),(tall?-136:-81)+i*68,345,57,()=>choose(i),s.sel===i));
     }else if(s instanceof ModeSelectScene){
       heading('RACE MODE');
-      s.modes.forEach((id,i)=>this.button(MODES[id].name,start,-139+i*78,380,65,()=>choose(i),s.sel===i));
+      s.modes.forEach((id,i)=>this.button(MODES[id].name,start,-149+i*70,380,60,()=>choose(i),s.sel===i));
     }else if(s instanceof SelectScene){
       const r=RACERS[s.sel],paint=game.prefs.paint[r.id]||0;
       if(s.tuning){
@@ -238,16 +252,17 @@ export class Interface {
       if(s.mode==='tt'){
         const book=game.bookFor(tr.id);
         this.button('GHOST',start,140,380,42,()=>action('ghost'),false,book.mode);
-      }else txt(game.prefs.engine+'cc   /   '+(game.prefs.mirror?'MIRROR   /   ':'')+game.prefs.laps+' LAP'+(game.prefs.laps===1?'':'S')+'    /    '+game.prefs.difficulty,160,18,aqua);
-      go('START RACE',194);
+      }else if(s.mode==='practice')txt(game.prefs.engine+'cc   /   UNLIMITED LAPS',160,18,aqua);
+      else txt(game.prefs.engine+'cc   /   '+(game.prefs.mirror?'MIRROR   /   ':'')+game.prefs.laps+' LAP'+(game.prefs.laps===1?'':'S')+'    /    '+game.prefs.difficulty,160,18,aqua);
+      go(s.mode==='practice'?'DRIVE':'START RACE',194);
     }else if(s instanceof OptionsScene){
       heading('OPTIONS');
-      s.rows().forEach((r,i)=>this.button(r.label,start,-163+i*35,380,32,()=>choose(i),s.sel===i,r.value));
+      s.rows().forEach((r,i)=>this.button(r.label,start,-163+i*32,380,30,()=>choose(i),s.sel===i,r.value));
     }else if(s instanceof ControlsScene){
       txt('CONTROLS',-275,38,yellow);
       CONTROL_ROWS.forEach(([key,desc],i)=>{
-        this.text(key,-278,-234+i*21,16,aqua);
-        this.text(desc,-65,-234+i*21,16);
+        this.text(key,-278,-234+i*19,16,aqua);
+        this.text(desc,-65,-234+i*19,16);
       });
       txt('Time Trial: G  /  Copy or paste ghost on circuit select',235,17);
     }else if(s instanceof CreditsScene){
@@ -272,7 +287,7 @@ export class Interface {
         c.fillRect(Math.sin(j*1.83)*W/scale/2,((j*59+s.t*112)%(H/scale))-H/scale/2,5,9);
       }
       txt(game.cup.name,-265,43,yellow);txt(game.cup.rows[0].racer.name+' WINS',-213,29);
-      txt(game.cup.rows.findIndex(r=>r.isPlayer)+1+' / 8    YOUR RESULT',119,20);
+      txt(game.cup.rows.findIndex(r=>r.isPlayer)+1+' / '+game.cup.rows.length+'    YOUR RESULT',119,20);
       go('MAIN MENU',165);this.button('NEW CUP',start,226,380,44,()=>action('recover'));
     }else{
       const drivers=s.standings||game.cup.rows;
@@ -341,14 +356,16 @@ export class Interface {
       return;
     }
     this.slab(12,14,144,62);
-    if(s.mode==='tt')this.text('TRIAL',84,47,31,yellow,'center',108,true);
+    this.slab(12,14,13,62,k.racer.uiColor);
+    if(s.practice)this.text('PRACTICE',84,47,23,yellow,'center',115,true);
+    else if(s.mode==='tt')this.text('TRIAL',84,47,31,yellow,'center',108,true);
     else{
       this.text(place[s.positionOf(k)],29,47,39,yellow,'left',75,true);
-      this.text(s.split?'P'+v.number:s.mode==='cup'?'R'+(s.game.cup.round+1):'/8',123,48,18,'white','center');
+      this.text(s.split?'P'+v.number:s.mode==='cup'?'R'+(s.game.cup.round+1):'/'+s.karts.length,123,48,18,'white','center');
     }
     this.slab(w-170,14,157,60);
     this.text('LAP',w-148,46,17,aqua);
-    this.text(Math.min(s.totalLaps,Math.max(k.lap,1))+' / '+s.totalLaps,w-37,46,26,'white','right',71,true);
+    this.text(s.practice?Math.max(k.lap,1):Math.min(s.totalLaps,Math.max(k.lap,1))+' / '+s.totalLaps,w-37,46,26,'white','right',71,true);
     const mirror=v.mirror && !v.hideMirror && !v.rear && s.mode!=='demo';
     const span=Math.min(256,w-350), timerY=mirror?span*.25+24:16;
     if(mirror){
@@ -358,7 +375,10 @@ export class Interface {
     }
     this.slab(w/2-68,timerY,136,31,panel);
     this.text(formatTime(k.finished?k.finishTime:s.raceTime),w/2,timerY+16,19,'white','center',122);
-    if(s.mode==='tt'){
+    if(s.practice){
+      this.slab(12,85,155,32);
+      this.text('BEST   '+formatTime(v.best??null),22,101,16,'white','left',132);
+    }else if(s.mode==='tt'){
       this.slab(12,85,155,32);
       this.text('BEST   '+formatTime(s.ghost.book.best?s.ghost.book.best.ticks/60:null),22,101,16,'white','left',132);
       const delta=s.ghost.delta;
@@ -372,12 +392,13 @@ export class Interface {
     this.map(s.track.id,88,h-85,131,s.karts);
     const speed=Math.round(Math.hypot(k.vx,k.vy)*.62);
     if(v.camMode!==4||v.rear){
-    this.slab(w-193,h-98,174,75);
-    this.text(speed,w-83,h-59,47,'white','right',91,true);
-    this.text(k.speed<-1?'REV':'KM/H',w-73,h-48,14,aqua);
-    const rev=s.phase==='countdown'&&v.gas ? .85+.1*Math.sin(s.time*28):k.rev;
-    this.text('G'+(k.gear<0?'R':k.gear),w-73,h-67,15,yellow);
-    for(let j=0;j<20;j++)this.slab(w-173+j*7,h-90,5,8,rev*20>j?(j<15?aqua:j<18?yellow:'#ff5033'):'#45547b');
+      this.slab(w-193,h-98,174,75);
+      this.slab(w-192,h-98,8,75,k.boostT>0?yellow:k.braking?'#ff5337':aqua);
+      this.text(speed,w-83,h-59,47,'white','right',91,true);
+      this.text(k.speed<-1?'REV':'KM/H',w-73,h-48,14,aqua);
+      const rev=s.phase==='countdown'&&v.gas ? .85+.1*Math.sin(s.time*28):k.rev;
+      this.text('G'+(k.gear<0?'R':k.gear),w-73,h-67,15,yellow);
+      for(let j=0;j<20;j++)this.slab(w-173+j*7,h-90,5,8,rev*20>j?(j<15?aqua:j<18?yellow:'#ff5033'):'#45547b');
     }
     if(k.draft>.1 && !k.drift && k.boostT<=0){
       this.slab(w-186,h-134,170,29);

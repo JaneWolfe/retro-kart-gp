@@ -1,4 +1,17 @@
-# Championship Edition (AI to AR)
+# Championship Edition 2.0 (AS to BB)
+
+Use the root Play Championship 2.html for offline play, or Play 3D.command
+for localhost development. Source lives on `codex/championship-2-playtest`.
+Do not publish from main. The AX checkpoint is `3edb95e`.
+
+- Regenerate the standalone HTML with `node tools/standalone.mjs` and esbuild
+  after source changes. Never patch the generated bundle directly.
+- The 2.0 browser keys use retro-kart-2-. File and server saves are separate.
+- Play Championship.command opens the previous version under milestones/championship/.
+  Do not edit preserved editions when working on the current game.
+- See README.md for controls and TEST_CHECKLIST.md for the audit and scenarios.
+
+## Historical: Championship Edition (AI to AR)
 
 Use Play 3D.command for the root game. The championship branch is
 `codex/championship-edition`; do not deploy it from main for playtesting.

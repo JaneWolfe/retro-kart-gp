@@ -18,6 +18,11 @@ export class AIController {
     this.errorAt = 12+seed*3.8;
     this.error = 0;
     this.passOffset = 0;
+    this.passUntil = 0;
+    this.passLane = 0;
+    this.lastChaser = null;
+    this.rival = null;
+    this.rivalUntil = 0;
     this.offsetPhase = seed * 2.1;
     this.stuckT = 0;
     this.reverseT = 0;
@@ -104,30 +109,59 @@ export class AIController {
       const idx = (k.sampleIdx + look) % N_SAMPLES;
       const s = t.samples[idx];
       const here = t.samples[k.sampleIdx];
-      let pass = 0;
-      let defend = false;
-      let left=0,right=0;
+      const bend = here.dx*s.dy - here.dy*s.dx;
+      const lateral=(k.y-here.y)*here.dx-(k.x-here.x)*here.dy;
+      let leader=null, chaser=null, front=166, back=-145;
+      let lane=0, left=0, right=0;
       for (const rival of race?.karts || []) {
         if (rival === k || rival.finished || Math.abs(k.roadHeight-rival.roadHeight)>32) continue;
         const dx = rival.x-k.x, dy = rival.y-k.y;
         const gap = dx*here.dx + dy*here.dy;
         const side = dy*here.dx - dx*here.dy;
+        if(Math.abs(side)>70 || Math.cos(k.heading-rival.heading)<.62)continue;
         if(gap>-34 && gap<110){
-          if(side<0)left++; else right++;
+          if(lateral+side<0)left++; else right++;
         }
-        if(gap < -38 && gap > -145 && Math.abs(side)<28 && rival.speed>k.speed)defend=true;
-        if (gap > 0 && gap < 56+this.attack*36 && Math.abs(side)<26) {
-          const mySide=(k.y-here.y)*here.dx-(k.x-here.x)*here.dy;
-          pass = Math.abs(mySide+side)>10 ? -Math.sign(mySide+side)*34 : side > 0 ? -32 : 32;
+        if(gap<0 && gap>back && Math.abs(side)<40){
+          chaser=rival;
+          back=gap;
+        }
+        if(gap>0 && gap<front && Math.abs(side)<32){
+          leader=rival;
+          front=gap;
+          lane=lateral+side;
+        }
+        // Remember the driver who just got past, even after they leave the tow.
+        if(rival===this.lastChaser && gap>=0 && time>2){
+          this.rival=rival;
+          this.rivalUntil=time+7;
         }
       }
-      if(pass && left!==right)pass=left>right?32:-32;
+      this.lastChaser=chaser;
+      if(time>=this.rivalUntil)this.rival=null;
+      let pass=0;
+      if(time<this.passUntil){
+        pass=this.passLane;
+      }else if(leader){
+        const attack=this.attack+(this.rival===leader ? .22 : 0);
+        const closing=Math.max(0,k.speed-leader.speed);
+        const commit=36+attack*26+Math.min(35,closing*.55)+k.draft*31;
+        if(front<commit){
+          // Take a free lane, then hold it long enough to clear the other car.
+          const side=left!==right ? (left>right ? 1:-1)
+            : Math.abs(lane)>8 ? -Math.sign(lane) : Math.sign(bend||this.lineOffset||1);
+          this.passUntil=time+.34+attack*.27;
+          this.passLane=pass=side*32;
+        }else if(speed>115 && Math.abs(bend)<.2){
+          pass=clamp(lane-this.lineOffset*.72,-24,24);
+        }
+      }else if(chaser && back < -38 && chaser.speed>k.speed && this.skill>=.93 && Math.abs(bend)>.08){
+        pass=Math.sign(bend)*(12+this.defense*19);
+      }
       for(const obstacle of race?.obstacles||[]){
         const range=(obstacle.idx-k.sampleIdx+N_SAMPLES)%N_SAMPLES;
         if(range<24 && obstacle.cooldown<=0)pass=obstacle.offset<0?31:-31;
       }
-      const bend = here.dx*s.dy - here.dy*s.dx;
-      if(!pass && defend && this.skill>=.93 && Math.abs(bend)>.08)pass=Math.sign(bend)*(12+this.defense*19);
       // Occasionally miss an apex, then progressively correct the line.
       if(time>=this.errorAt && Math.abs(bend)>.12){
         this.errorAt=time+21+13*this.skill+this.attack*9;
@@ -147,8 +181,8 @@ export class AIController {
     const steer = clamp(diff / 0.45, -1, 1);
 
     // corner speed control
-    const cornerLimit = (1-Math.abs(this.error)*.007) * (104 + 202 * Math.exp(-turnAmt * 1.85)) * this.skill *
-      (k.surface === SURF.ICE ? 0.8 : 1) + this.attack*8;
+    const cornerLimit = (1-Math.abs(this.error)*.007) * (104 + 202 * Math.exp(-turnAmt * 1.85)) * (this.skill+(this.rival?.finished===false ? .018 : 0)) *
+      (k.wet && turnAmt>.15 ? .95:1) * (k.surface === SURF.ICE ? 0.8 : 1) + this.attack*8;
     let throttle = 1, brake = 0;
     if (speed > cornerLimit) { throttle = 0; brake = turnAmt > 0.5 && !k.drift ? 0.7 : 0; }
     if (k.surface === SURF.GRASS) throttle = 1; // power through grass back to the road

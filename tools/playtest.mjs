@@ -52,7 +52,7 @@ export async function playtest({extended=false}={}){
   }
   try{
     Math.random=mulberry32(2304);
-    Object.assign(game.prefs,{mirror:false,engine:100,weather:'AUTO'});
+    Object.assign(game.prefs,{rivals:7,mirror:false,engine:100,weather:'AUTO'});
     for(const {id} of TRACKS){
       game.loadTrack(id);
       const t=game.track;

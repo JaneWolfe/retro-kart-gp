@@ -1,6 +1,11 @@
 // WebAudio: procedural chiptune music, synth SFX, and a kart engine voice.
 import { SURF } from '../game/track.js';
 
+// Pitch, secondary harmonic and intake cut-off for each chassis.
+const MOTORS={
+  blaze:[.95,1.01,1360], minty:[1.13,1.5,1150], volt:[1.22,2.01,940], onyx:[.73,1.495,1030],
+  nova:[1.03,2.02,1250], rose:[1.08,1.015,910], dash:[.89,1.51,1440], ember:[.81,2.01,1530],
+};
 const midiFreq = (m) => 440 * Math.pow(2, (m - 69) / 12);
 
 // Songs are described as chord progressions; the sequencer arpeggiates them.
@@ -37,6 +42,10 @@ const SONGS = {
 };
 
 for(const [id,bpm,roots,pattern,voice] of [
+  ['sakura',128,[50,47,43,45,50,54,43,45],[2,-1,3,-1,1,2,-1,0,-1,1,2,-1,3,2,1,-1],'sine'],
+  ['wind',142,[43,50,52,48],[0,1,-1,2,-1,1,2,-1,3,-1,2,-1,1,2,3,-1],'triangle'],
+  ['forge',158,[38,41,33,36],[0,-1,0,2,-1,1,-1,2,0,-1,3,2,1,-1,0,-1],'sawtooth'],
+  ['orbit',144,[47,43,40,45,47,50,40,45],[3,-1,1,2,-1,0,1,2,3,2,-1,1,0,-1,2,-1],'triangle'],
   ['podium',122,[48,52,53,55,57,53,55,48],[0,-1,2,3,-1,2,-1,1,2,-1,3,-1,1,2,-1,-1],'triangle'],
   ['coast',132,[45,50,52,47],[0,2,-1,1,3,-1,1,-1,2,1,-1,0,1,-1,2,3],'triangle'],
   ['canyon',148,[38,41,43,40],[0,-1,2,0,-1,1,2,-1,3,2,1,-1,0,1,-1,2],'sawtooth'],
@@ -210,13 +219,14 @@ class AudioSys {
       this.musicSource = src;
       return;
     }
-    this._startSeq(SONGS[name]);
+    this._startSeq(SONGS[name]||SONGS.race);
   }
 
   stopMusic() {
     if (this.musicSource) { try { this.musicSource.stop(); } catch {} this.musicSource = null; }
     if (this.seq) { clearInterval(this.seq.timer); this.seq = null; }
     this.currentSong = null;
+    this.finalLap=false;
   }
 
   _startSeq(song) {
@@ -250,6 +260,10 @@ class AudioSys {
     }
     if(bar%2 && [6,9,13].includes(sub)){
       this._tone({f0:midiFreq(tones[sub%3]+12),dur:stepDur*2,type:'triangle',vol:.059,when,dest:this.musicGain});
+    }
+    if(this.finalLap && [0,3,6,8,11,14].includes(sub)){
+      this._tone({f0:midiFreq(tones[(sub+bar)%3]+12),dur:stepDur*1.7,type:'sine',vol:.083,when,dest:this.musicGain});
+      this._noise({dur:.045,vol:.053,freq:4900,when,dest:this.musicGain});
     }
     const li = song.lead[sub];
     if (li >= 0) {
@@ -328,35 +342,60 @@ class AudioSys {
     e.skidGain.gain.value = 0;
     e.skid.connect(e.skidGain).connect(this.sfxGain);
     e.skid.start();
+    e.crowd = this.ctx.createBiquadFilter();
+    e.crowd.type='bandpass';
+    e.crowd.Q.value=2;
+    e.crowdGain=this.ctx.createGain();
+    e.crowdGain.gain.value=0;
+    e.crowdPan=this.ctx.createStereoPanner();
+    e.noise.connect(e.crowd).connect(e.crowdGain).connect(e.crowdPan).connect(this.sfxGain);
     e.rivals = [];
     e.osc.start(); e.osc2.start(); e.noise.start();
     this.engine = e;
   }
 
-  engineUpdate(speed01, { drift = false, boost = false, offroad = false, tunnel = 0, listener, rivals = [], setting, rain } = {}) {
+  engineUpdate(speed01, { drift = false, boost = false, offroad = false, tunnel = 0, listener, rivals = [], setting, rain, stands=[], finalLap=false } = {}) {
     const e = this.engine;
     if (!e) return;
     const t = this.ctx.currentTime;
     const load = listener?.braking ? 0 : listener?.throttle || 0;
-    const gear = Math.min(4, Math.floor(speed01*5.6));
-    let f = 51 + 295*speed01 - gear*29 + load*24 + (boost ? 46 : 0);
+    this.finalLap=finalLap;
+    const gear=listener?.gear;
+    const [pitch,harmonic,cutoff]=MOTORS[listener?.racer?.id]||MOTORS.blaze;
+    const rpm=Math.max(speed01,listener?.rev||0);
+    let f=pitch*(43+146*rpm+load*15+(boost?28:0));
+    let proximity=0,pan=0;
+    for(const stand of stands){
+      const x=stand.x-listener.x,y=stand.y-listener.y,d=Math.max(1,Math.hypot(x,y));
+      const level=1-d/400;
+      if(level>proximity){
+        proximity=level;
+        pan=(y*Math.cos(listener.heading)-x*Math.sin(listener.heading))/d;
+      }
+    }
+    e.crowdPan.pan.setTargetAtTime(pan,t,.09);
+    e.crowd.frequency.setTargetAtTime(910+135*Math.sin(t*6)+220*proximity,t,.12);
+    e.crowdGain.gain.setTargetAtTime(proximity*(finalLap ? .21 : .14)*(1-tunnel),t,.14);
     const surface = listener?.airborne ? null : listener?.surface;
     const kerb = surface === SURF.CURB, dirt = surface === SURF.DIRT, ice = surface === SURF.ICE;
     if (kerb) f += Math.sin(t*95)*17;
     e.wind.frequency.setTargetAtTime((rain ? 2200 : setting === 'powder' ? 850 : 460) + 300*speed01,t,.12);
     e.windGain.gain.setTargetAtTime(listener ? (rain ? .047 : .016) * (1-tunnel) + speed01**2*.14*(1-.65*listener.draft) : 0,t,.08);
-    if(listener && gear!==e.lastGear && e.lastGear!=null && listener.throttle>.5){
+    if(listener && gear!==e.lastGear && e.lastGear!=null && listener.throttle>.5 && t>=(e.shiftEnd||0)){
+      e.shiftEnd=t+.11;
+      this._tone({f0:106,f1:46,type:"triangle",vol:.12,dur:.095});
       this._noise({dur:.075,vol:.08,type:'lowpass',freq:710});
     }
     e.lastGear=gear;
-    const slip = Math.abs(listener?.roll || 0);
+    const slip = Math.max(0,(listener?.slip||0)-.32)+(drift ? .22 : 0);
+    const shifting=t<e.shiftEnd;
     e.skid.frequency.setTargetAtTime(530+slip*220+Math.sin(t*37)*24,t,.035);
-    e.skidGain.gain.setTargetAtTime(drift && surface!=null ? slip*.023 : 0,t,.045);
+    e.skidGain.gain.setTargetAtTime(surface!=null && !offroad && !dirt ? slip*.049*speed01 : 0,t,.045);
     if (offroad) f += Math.sin(t * 40) * 12;
     e.osc.frequency.setTargetAtTime(f, t, 0.05);
-    e.osc2.frequency.setTargetAtTime(f * 1.01 + 2, t, 0.05);
-    e.filter.frequency.setTargetAtTime(350 + 1400 * speed01 + (boost ? 800 : 0), t, 0.08);
-    e.gain.gain.setTargetAtTime(listener ? .033 + .038 * speed01 + load*.026 : 0, t, 0.08);
+    e.osc2.frequency.setTargetAtTime(f * harmonic + 2, t, 0.05);
+    e.filter.frequency.setTargetAtTime(260 + cutoff * rpm + (boost ? 800 : 0), t, 0.08);
+    e.gain.gain.setTargetAtTime(listener ? (.033 + .038 * speed01 + load*.026)*(shifting ? .44 : 1) : 0, t, 0.028);
     for (let i = 0; i < Math.max(e.rivals.length, rivals.length); i++) {
       if (!e.rivals[i]) {
         const osc = this.ctx.createOscillator(), gain = this.ctx.createGain();
@@ -377,7 +416,7 @@ class AudioSys {
       const d = Math.max(1, Math.hypot(dx, dy));
       e.rivals[i].pan.pan.setTargetAtTime((dy*Math.cos(listener.heading)-dx*Math.sin(listener.heading))/d,t,.05);
       const closing = (dx * (listener.vx - k.vx) + dy * (listener.vy - k.vy)) / d;
-      const pitch = (75 + i * 7 + Math.abs(k.speed) * 0.63) * (1 + closing / 2600);
+      const pitch = (MOTORS[k.racer.id]||MOTORS.blaze)[0]*(60+139*k.rev+Math.abs(k.speed)*.16) * (1 + closing / 2600);
       osc.frequency.setTargetAtTime(pitch, t, 0.08);
       gain.gain.setTargetAtTime(0.07 * Math.max(0, 1 - d / 340) ** 2, t, 0.05);
     }
@@ -396,6 +435,7 @@ class AudioSys {
     e.noiseGain.gain.setTargetAtTime(0, t, 0.05);
     e.windGain.gain.setTargetAtTime(0,t,.05);
     e.skidGain.gain.setTargetAtTime(0,t,.05);
+    e.crowdGain.gain.setTargetAtTime(0,t,.06);
     e.skid.stop(t+.3);
     for (const v of e.rivals) {
       v.gain.gain.setTargetAtTime(0, t, 0.05);

@@ -1,12 +1,18 @@
-# Retro Kart GP 3D: Championship Edition
+# Retro Kart GP 3D: Championship Edition 2.0
 
-Playtesting branch: `codex/championship-edition`, phases AI to AR. All seven circuits, eight racers, eight paint
-finishes and four modes are open. Nothing needs to be installed with npm.
-The new game uses WebGL 2 and a bundled copy of Three.js.
+Playtesting branch: `codex/championship-2-playtest`, phases AS to BB.
+All eleven circuits, eight racers, eight paints, custom parts and five modes are open.
+WebGL 2 is required. The game includes Three.js and generates its assets locally.
 
 ## Play on this Mac
 
-Double-click **Play 3D.command** for Championship Edition, **Play World Tour.command**
+Double-click **[Play Championship 2.html](Play%20Championship%202.html)**.
+No service or installation needed. Opening the root index.html from Finder
+also redirects to the standalone version. Use the same launch method each
+time to keep the same browser saves.
+
+For the local server version, double-click **Play 3D.command** for 2.0,
+**Play Championship.command** for 1.0, **Play World Tour.command**
 for the preserved World Tour, **Play Phase X.command**
 for the three-circuit 3D milestone or **Play GT.command** for the original GT.
 Leave the server window open while you play.
@@ -16,13 +22,13 @@ use the address opened by the launcher.
 
 Alternatively, run `python3 -m http.server 8000 --bind 127.0.0.1` in this folder:
 
-- [Play Championship Edition](http://localhost:8000/?build=championship)
+- [Play Championship 2.0](http://localhost:8000/?build=championship-2)
+- [Play Championship 1.0](http://localhost:8000/milestones/championship/)
 - [Play World Tour](http://localhost:8000/milestones/world-tour/)
 - [Play Phase X](http://localhost:8000/milestones/phase-x/)
 - [Play GT Phase O](http://localhost:8000/milestones/gt-o/)
 
-The main menu links to all three earlier editions. Use a launcher instead of
-opening index.html directly. Racing requires
+Earlier editions use the server. Racing requires
 a keyboard or gamepad; menus also support pointing and tapping.
 
 ## Preserved Builds
@@ -48,20 +54,24 @@ hostname and port to see your previous times.
   driver with more wins, then the better result in the latest race.
   Enter advances through standings, map and podium. Esc from standings
   leaves the cup; in-progress cups are not saved.
-- **Single Race** — race 7 AI rivals on any circuit with items and boost pads.
+- **Single Race** — race zero to seven AI rivals on any circuit with items and boost pads.
 - **Time Trial** — solo, no items. Race a replay of your fastest lap or a friend's.
-- **2 Player** — local split screen with two human drivers and six CPU rivals.
+- **2 Player** — local split screen with two human drivers and up to six CPU rivals.
   Select the two racers in order. Choose stacked or side-by-side views in Options. Both players must finish before results appear.
+- **Free Practice**: solo unlimited laps with session-best timing. No items, replays or career writes. Pause and quit to end the session.
 
 All circuits, drivers and finishes are available immediately. Choose among
 eight racers using Left/Right. Up/Down cycles eight paint schemes per driver.
+Press **T** or choose **Customise** in the garage to change wheels, spoiler,
+livery and race number per car. Options > AI Rivals sets the field size
+for races and cups, capped at eight cars including both human drivers.
 Career tracks Player 1's achievements, completed races, wins, laps, trophies
 and fastest laps per circuit, class and layout. The idle menu demo does not affect your records.
 
 Choose **Options > Engine Class** (50cc, 100cc, 150cc, 200cc) and **Mirror**
 before racing. Class and mirror settings apply to every mode.
 Options also cover split layout, graphics quality, music/SFX volume, difficulty,
-lap count (1/3/5), reduced motion, lighting (auto/day/dusk/night) and
+lap count (1/3/5), reduced motion, lighting (auto/day/dusk/night/cycle) and
 weather (auto/dynamic/clear/rain/snow). Dynamic weather changes every 22
 seconds. Rain reduces grip outside tunnels except in trials. Ice is track-specific. A standard
 gamepad works out of the box (stick/dpad steer, A gas/select, B brake,
@@ -85,13 +95,15 @@ on results is a projection for a rival still racing when results opened.
 | Esc / P | Pause / back |
 | R | Recover to track (rematch on results screen) |
 | B / N | Toggle rear view for P1 / P2, also available below each lap counter |
+| J / K | Toggle live mirror independently for P1 / P2 |
+| T | Open or close garage customisation |
 | H | Photo mode, also on the pause menu |
 | V / L | Finish / full race replay from results or cup standings |
 | Space / Left / Right in replay | Pause / rewind five seconds / skip five seconds |
 | Enter or Esc in replay | Return to standings |
 | M | Mute |
 | F | Fullscreen |
-| C | Camera (near / far / high) |
+| C | Camera (near / far / high / bonnet / cockpit) or replay angle |
 | ` | Debug overlay |
 
 Player 1 uses the usual controls or a gamepad. Player 2 uses **WASD** to
@@ -105,6 +117,8 @@ wheel zooms. Enter downloads a PNG without the HUD. Esc returns to pause.
 Replays last until leaving the results. Finish replay covers eight seconds.
 Full replay follows the race from the lights, using fewer samples on long
 runs and interpolating between them. It does not change the score.
+Cycle Auto, Chase, Trackside, Aerial and Front with C or the on-screen
+camera selector. Enclosed sections use a follow shot for clearance.
 
 ## Sharing Time Trial ghosts
 
@@ -126,7 +140,7 @@ distance around the course.
 
 Auto quality adjusts 3D resolution independently of the HUD and physics.
 High favours clarity up to 1920 x 1080. Low uses a smaller buffer and omits
-dynamic shadows. Press **C** to compare Near, Far and High views. Reduced
+dynamic shadows and updates the live mirror every other frame. Reduced
 Motion limits camera movement, effects and idle animation.
 
 ## Circuits
@@ -140,8 +154,17 @@ Motion limits camera movement, effects and idle animation.
 - **Red Rock Rush:** A sunset climb through stone arches, red mesas and the Copper Mine.
 - **Mango Atoll:** Palm-lined bends, a timber bridge, lagoon and volcanic skyline.
 - **Crown Heights:** Illuminated drawbridge and a climbing arc around castle towers.
+- **Blossom Bend:** Red gates and lanterns through flowering hillside trees.
+- **Gale Coast:** Working wind turbines, rain and a moving sun.
+- **Ember Foundry:** Illuminated gantries and a high industrial climb at night.
+- **Orbit Park:** Banked corners, luminous hoops and a ringed planet.
 
 ## Development
+
+To rebuild the standalone edition after changing the source, put esbuild
+on PATH (or set ESBUILD to its executable path) and run
+`node tools/standalone.mjs`. The local server loads the source directly.
+The independent 1.0 milestone lives in `milestones/championship/`.
 
 See [ROADMAP.md](ROADMAP.md) for milestones and [TEST_CHECKLIST.md](TEST_CHECKLIST.md)
 for checks. Run `node --experimental-default-type=module --test tests/*.test.mjs`

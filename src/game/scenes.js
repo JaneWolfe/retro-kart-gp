@@ -50,7 +50,7 @@ export class OptionsScene {
   rows() {
     const p = this.game.prefs;
     const cycle = (label, key, values) => ({
-      label, value: p[key],
+      label, value: String(p[key]),
       change: d => {
         p[key] = values[(values.indexOf(p[key]) + d + values.length) % values.length];
         this.game.rebuildSky();
@@ -78,6 +78,7 @@ export class OptionsScene {
           p.difficulty = DIFFICULTIES[(i + d + DIFFICULTIES.length) % DIFFICULTIES.length];
         },
       },
+      cycle('AI RIVALS','rivals',[0,1,2,3,4,5,6,7]),
       {
         label: 'LAPS', value: String(p.laps),
         change: (d) => {
@@ -125,7 +126,9 @@ export const CONTROL_ROWS = [
   ['ENTER', 'SELECT / START'],
   ['ESC OR P', 'PAUSE / BACK'],
   ['R', 'RECOVER TO TRACK'],
-  ['C', 'CAMERA VIEW'],
+  ['C', 'RACE / REPLAY CAMERA'],
+  ['J / K', 'REAR MIRROR: P1 / P2'],
+  ['T', 'CUSTOMISE IN GARAGE'],
   ['B / N / PAD Y', 'REAR VIEW: P1 / P2 / P1'],
   ['H', 'PHOTO: WASD MOVE, Q/E HEIGHT'],
   ['V / L', 'FINISH / FULL REPLAY'],
@@ -363,6 +366,7 @@ export class SelectScene {
 function replayInput(scene,dt){
   if(scene.replay){
     const tape=scene.replay;
+    if(input.justPressed('camera'))tape.cycleCamera();
     if(input.justPressed('pause')||input.justPressed('drift'))tape.paused=!tape.paused;
     const seek=Number(input.justPressed('right'))-Number(input.justPressed('left'));
     if(seek)tape.elapsed=clamp(tape.elapsed+seek*5,0,tape.duration-.01);
@@ -373,6 +377,7 @@ function replayInput(scene,dt){
   const tape=input.justPressed('fullReplay') ? scene.fullTape : input.justPressed('replay') ? scene.tape : null;
   if(!tape?.duration)return false;
   scene.replay=tape;
+  tape.camera=scene.game.prefs.reducedMotion?1:0;
   tape.paused=false;
   scene.replay.elapsed=0;
   audio.sfx('select');

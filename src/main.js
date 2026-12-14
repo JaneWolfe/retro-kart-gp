@@ -14,6 +14,10 @@ import { GhostBook } from './game/ghost.js';
 import {readSave,writeSave} from './engine/storage.js';
 const PREFS_KEY = 'retro-kart-2-prefs';
 const validPrefs=p=>p && [50,100,150,200].includes(p.engine) && [1,3,5].includes(p.laps)
+  && (p.rivals===undefined || Number.isInteger(p.rivals) && p.rivals>=0 && p.rivals<=7)
+  && (p.kit===undefined || p.kit && typeof p.kit==='object' && !Array.isArray(p.kit)
+    && Object.values(p.kit).every(parts=>parts && typeof parts==='object' &&
+      Object.entries(parts).every(([k,v])=>Number.isInteger(v) && v>=0 && v<(k==='number'?100:4))))
   && p.paint && typeof p.paint==='object' && Array.isArray(p.customCup)
   && p.customCup.every(i=>Number.isInteger(i)&&TRACKS[i]) && p.customCup.length<=TRACKS.length
   && [p.musicVol,p.sfxVol].every(v=>Number.isFinite(v) && v>=0 && v<=1);
@@ -22,7 +26,7 @@ const game = {
   display: {mode:'wide',toggleFullscreen(){document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen?.()}},
   prefs: {
     displayMode: 'wide', quality:'AUTO', musicVol: 0.7, sfxVol: 0.8, muted: false,
-    difficulty: 'NORMAL', engine:100, mirror:false, customCup:[], laps: 3, reducedMotion: false,
+    difficulty: 'NORMAL', engine:100, mirror:false, customCup:[], rivals:7, laps: 3, reducedMotion: false,
     sky: 'AUTO', weather: 'AUTO', paint: {}, kit:{}, liveMirror:true,
   },
   scene: null,
