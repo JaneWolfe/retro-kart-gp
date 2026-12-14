@@ -1,48 +1,86 @@
 // Retro Kart GP — bootstrap, game loop, scene manager, global hotkeys.
 
-import { Display } from './engine/display.js';
+import {Renderer} from './three/renderer.js';
+import {Interface} from './three/interface.js';
 import { input } from './engine/input.js';
 import { audio } from './engine/audio.js';
-import { assets } from './engine/assets.js';
-import { drawText } from './engine/font.js';
-import { mulberry32 } from './engine/math.js';
 import { buildTrack } from './game/track.js';
-import { Mode7, buildSkyPanorama } from './game/mode7.js';
-import { buildSprites } from './game/sprites.js';
-import { RACERS } from './game/data.js';
-import { BootScene, MenuScene, ResultsScene } from './game/scenes.js';
+import { RACERS, TRACKS } from './game/data.js';
+import { MenuScene, ResultsScene, CupScene } from './game/scenes.js';
+import { Career, Championship } from './game/career.js';
 import { RaceScene } from './game/race.js';
+import { GhostBook } from './game/ghost.js';
 
-const PREFS_KEY = 'retro-kart-gp-prefs';
+const PREFS_KEY = 'retro-kart-tour-prefs';
 
 const game = {
-  display: new Display(),
+  display: {mode:'wide',toggleFullscreen(){document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen?.()}},
   prefs: {
-    displayMode: 'wide', scanlines: false, musicVol: 0.7, sfxVol: 0.8, muted: false,
+    displayMode: 'wide', quality:'AUTO', musicVol: 0.7, sfxVol: 0.8, muted: false,
     difficulty: 'NORMAL', laps: 3, reducedMotion: false,
+    sky: 'AUTO', weather: 'AUTO', paint: {},
   },
   scene: null,
   debug: false,
   fps: 60,
   toastText: null,
   toastT: 0,
-  skyPanorama: null,
+  career: new Career(),
+  books: new Map(),
+  demoIndex: 0,
+
+  bookFor(id) {
+    if (!this.books.has(id)) this.books.set(id, new GhostBook(id));
+    return this.books.get(id);
+  },
+
+  repaint(racer, index) {
+    this.prefs.paint[racer.id] = index;
+  },
+
+  loadTrack(id) {
+    if (this.track?.id !== id) {
+      this.track = buildTrack(id);
+      this.ghosts = this.bookFor(id);
+    }
+    this.rebuildSky();
+  },
+
+  startDemo() {
+    const idx = this.demoIndex++;
+    this.loadTrack(TRACKS[idx % TRACKS.length].id);
+    this.startRace(RACERS[idx % RACERS.length].id, 'demo');
+  },
+
+  endDemo() { this.quitToMenu(); },
+
+  startCup(racerId, first) {
+    this.cup = new Championship(first);
+    this.loadTrack(this.cup.next.id);
+    this.startRace(racerId, 'cup');
+  },
 
   setScene(scene) {
     this.scene?.leave?.();
+    this.toastT = 0;
     this.scene = scene;
     scene.enter?.();
   },
 
-  startRace(racerId, mode = 'gp') {
-    this.setScene(new RaceScene(this, { racerId, mode }));
+  startRace(racerId, mode = 'gp', secondId) {
+    this.setScene(new RaceScene(this, { racerId, mode, secondId }));
   },
 
   showResults(standings, racerId, mode = 'gp') {
-    this.setScene(new ResultsScene(this, standings, racerId, mode));
+    const cup = mode === 'cup' ? this.cup : null;
+    if (cup) cup.score(standings);
+    const saved = this.career.finish(this.track, standings, mode, cup);
+    this.setScene(cup ? new CupScene(this, racerId) : new ResultsScene(this, standings, racerId, mode));
+    if (!saved) this.toast('CAREER - SESSION ONLY');
   },
 
   quitToMenu() {
+    this.cup = null;
     this.setScene(new MenuScene(this));
   },
 
@@ -64,33 +102,20 @@ const game = {
   applyPrefs() {
     const p = this.prefs;
     if (this.display.mode !== p.displayMode) {
-      this.display.setMode(p.displayMode);
+      this.display.mode=p.displayMode;
       this.rebuildSky();
     }
-    this.display.setScanlines(p.scanlines);
+
     audio.setMusicVolume(p.musicVol);
     audio.setSfxVolume(p.sfxVol);
     audio.setMuted(p.muted);
   },
 
   rebuildSky() {
-    const W = this.display.W, H = this.display.H;
-    this.skyPanorama = buildSkyPanorama(W, Math.round(H * 0.4), mulberry32(7));
+    this.sky = this.prefs.sky === 'AUTO' ? this.track.sky : this.prefs.sky;
+    this.weather = this.prefs.weather === 'AUTO' ? this.track.weather : this.prefs.weather;
   },
 };
-
-function drawLoadingScreen(progress) {
-  const ctx = game.display.ctx;
-  const W = game.display.W, H = game.display.H;
-  ctx.fillStyle = '#101020';
-  ctx.fillRect(0, 0, W, H);
-  drawText(ctx, 'RETRO KART GP', W / 2, H * 0.35, { align: 'center', scale: 3, color: '#ffd83d', outline: '#7a2030' });
-  drawText(ctx, 'LOADING...', W / 2, H * 0.55, { align: 'center', color: '#cfcfd8' });
-  ctx.fillStyle = '#2a2a40';
-  ctx.fillRect(W / 2 - 50, H * 0.62, 100, 5);
-  ctx.fillStyle = '#4fe3c0';
-  ctx.fillRect(W / 2 - 50, H * 0.62, Math.round(100 * progress), 5);
-}
 
 function handleGlobalKeys() {
   if (input.justPressed('mute')) {
@@ -107,21 +132,15 @@ function handleGlobalKeys() {
   }
 }
 
-function drawToast(ctx) {
-  if (game.toastT <= 0) return;
-  const W = game.display.W, H = game.display.H;
-  ctx.globalAlpha = Math.min(1, game.toastT * 2.5);
-  drawText(ctx, game.toastText, W / 2, H - 24, { align: 'center', color: '#ffd83d', outline: '#181828' });
-  ctx.globalAlpha = 1;
-}
-
 async function init() {
   game.loadPrefs();
-  game.display.setMode(game.prefs.displayMode);
-  game.display.setScanlines(game.prefs.scanlines);
+  game.display.mode=game.prefs.displayMode;
+  game.renderer=new Renderer(document.getElementById('world'));
+  game.ui=new Interface(game);
   input.init();
   input.onFirstInteraction = () => {
     audio.unlock();
+    if (game.scene instanceof RaceScene) audio.engineStart();
     audio.setMusicVolume(game.prefs.musicVol);
     audio.setSfxVolume(game.prefs.sfxVol);
     audio.setMuted(game.prefs.muted);
@@ -133,24 +152,14 @@ async function init() {
     }
   };
 
-  drawLoadingScreen(0);
-  await assets.loadAll((p) => drawLoadingScreen(p));
-  audio.attachAssets(assets.audio);
-
-  // build procedural content
-  game.sprites = buildSprites(RACERS, mulberry32(99));
-  game.track = buildTrack();
-  game.mode7 = new Mode7(game.track.texture);
-  game.rebuildSky();
-  {
-    let cx = 0, cy = 0;
-    for (const s of game.track.samples) { cx += s.x; cy += s.y; }
-    game.trackCenter = { x: cx / game.track.samples.length, y: cy / game.track.samples.length };
-  }
+  game.loadTrack('sunset');
+  // Only handle deliberate copy/paste gestures on Time Trial menus.
+  document.addEventListener('copy', e => game.scene?.copyGhost?.(e));
+  document.addEventListener('paste', e => game.scene?.pasteGhost?.(e));
 
   // auto-pause the race when the tab is hidden
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden && game.scene instanceof RaceScene && !game.scene.paused) {
+    if (document.hidden && game.scene instanceof RaceScene && game.scene.mode !== 'demo' && !game.scene.paused) {
       game.scene.paused = true;
       audio.engineUpdate(0, {});
     }
@@ -158,7 +167,7 @@ async function init() {
 
   window.rk = game; // console access for debugging
 
-  game.setScene(new BootScene(game));
+  game.setScene(new MenuScene(game));
   requestAnimationFrame(loop);
 }
 
@@ -189,8 +198,11 @@ function loop(now) {
   }
   if (steps === 5) acc = 0;
 
-  game.scene.render(game.display.ctx);
-  drawToast(game.display.ctx);
+  game.renderer.draw(game,dt);
+  game.ui.draw();
 }
 
-init();
+init().catch(error=>{
+  console.error(error);
+  document.getElementById('loading').textContent='3D unavailable. Enable WebGL 2 or open the GT milestone.';
+});

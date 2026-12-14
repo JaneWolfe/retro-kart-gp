@@ -38,7 +38,8 @@ export class Display {
     const availW = window.innerWidth * dpr;
     const availH = window.innerHeight * dpr;
     // Integer scale in *device* pixels keeps every texel square and sharp
-    const scale = Math.max(1, Math.floor(Math.min(availW / this.W, availH / this.H)));
+    const fit = Math.min(availW / this.W, availH / this.H);
+    const scale = fit < 1 ? fit : Math.floor(fit);
     const cssW = (this.W * scale) / dpr;
     const cssH = (this.H * scale) / dpr;
     this.canvas.style.width = `${cssW}px`;

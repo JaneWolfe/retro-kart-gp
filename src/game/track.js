@@ -1,16 +1,17 @@
-// "Sunset Loop": the day-1 circuit. Builds the 2048x2048 mode-7 ground
-// texture, a half-resolution surface-type map, evenly spaced centerline
-// samples for AI/progress, item boxes, boost pads and decorations.
+// Shared road samples, surface map and circuit furniture.
 
 import { catmullRom, mulberry32, TAU } from '../engine/math.js';
+import { TRACKS } from './data.js';
 
 export const WORLD = 4096; // power of two (mode-7 sampler wraps via bitmask)
 export const ROAD_W = 120;
+export const TUNNEL_HALF = ROAD_W / 2 + 8;
 export const N_SAMPLES = 1440;
 
-export const SURF = { GRASS: 0, ROAD: 1, CURB: 2, DIRT: 3, BOOST: 4, JUMP: 5, WALL: 8 };
+export const SURF = { GRASS: 0, ROAD: 1, CURB: 2, DIRT: 3, BOOST: 4, JUMP: 5, ICE: 6, WALL: 8 };
 export const SURF_NAMES = { 0: 'GRASS', 1: 'ROAD', 2: 'CURB', 3: 'DIRT', 4: 'BOOST', 5: 'JUMP', 8: 'WALL' };
 
+SURF_NAMES[SURF.ICE] = 'ICE';
 // barrier centerline distance from the road centerline
 const WALL_OFF = ROAD_W / 2 + 50;
 
@@ -21,8 +22,8 @@ const WALL_OFF = ROAD_W / 2 + 50;
 // Shortcut A cuts the U-bend (dirt); Shortcut B is a jump-entry alley
 // between village houses cutting the final corner.
 const CONTROL = [
-  { x: 650, y: 3450 },   // A start straight
-  { x: 1500, y: 3520 },  // B village mid
+  { x: 1040, y: 3480 },   // A start straight
+  { x: 1720, y: 3490 },  // B village mid
   { x: 2350, y: 3480 },  // C village end
   { x: 3100, y: 3300 },  // D right sweep
   { x: 3550, y: 2800 },  // E up the right side
@@ -39,17 +40,63 @@ const CONTROL = [
   { x: 2300, y: 2300 },  // P straight end
   { x: 2500, y: 2850 },  // Q U-bend east
   { x: 1900, y: 3050 },  // R lakeside curve
-  { x: 1150, y: 3050 },  // S lake south shore
-  { x: 700, y: 3200 },   // T final corner
+  { x: 970, y: 2930 },  // S lake south shore
+  { x: 395, y: 3220 },  // T final corner
+  { x: 570, y: 3460 },
 ];
 
-function buildSamples() {
+const layouts = {
+  sunset: CONTROL,
+  coast: [
+    [1150,3570],[2050,3570],[2870,3510],[3520,3080],[3720,2410],
+    [3500,1870],[3030,1710],[2880,1190],[2590,670],[2000,480],
+    [1370,510],[730,780],[430,1250],[770,1560],[1440,1470],
+    [2150,1740],[2340,2250],[1890,2600],[990,2490],[390,3140],
+    [625,3510],
+  ].map(([x,y])=>({x,y})),
+  canyon: [
+    [1080,3500],[1750,3500],[2290,3140],[2770,3350],[3420,3250],
+    [3750,2470],[3210,1940],[3540,1300],[3330,680],[2580,440],
+    [1920,750],[1440,510],[670,510],[450,1050],[1110,1350],
+    [1910,1370],[2300,2090],[1740,2440],[850,2070],[370,2820],
+    [590,3410],
+  ].map(([x,y])=>({x,y})),
+  island: [
+    [1240,3330],[1880,3330],[2590,3630],[3310,3430],[3600,2800],
+    [3260,2280],[3570,1720],[3640,1080],[3050,780],[2450,960],
+    [1950,490],[1040,430],[460,1010],[730,1590],[1400,1620],
+    [1900,1430],[2420,1870],[2230,2490],[1270,2330],[510,2570],
+    [660,3170],
+  ].map(([x,y])=>({x,y})),
+  castle: [
+    [1090,3460],[1990,3460],[2820,3460],[3500,3000],[3070,2400],
+    [3660,1860],[3060,1330],[3540,820],[3080,410],[2350,680],
+    [1690,460],[930,810],[430,1270],[830,1850],[1490,1410],
+    [2120,1510],[2400,2160],[1850,2610],[1120,2390],[455,2710],
+    [580,3330],
+  ].map(([x,y])=>({x,y})),
+  neon: [
+    [1120,3480],[1970,3480],[2670,3480],[3490,3380],[3580,2650],
+    [2870,2400],[2780,1910],[3520,1550],[3440,760],[2840,650],
+    [2230,650],[1560,650],[690,730],[510,1350],[1100,1630],
+    [2030,1630],[2300,2190],[1860,2680],[860,2650],[480,3080],
+  ].map(([x,y]) => ({ x,y })),
+  powder: [
+    [930,3390],[1590,3060],[2360,3370],[3070,3010],[3550,2400],
+    [3040,2000],[3360,1440],[3590,900],[3040,530],[2460,670],
+    [2020,950],[1510,960],[1020,610],[510,990],[760,1550],
+    [1610,1760],[2220,2110],[1740,2500],[910,2320],[450,2850],
+  ].map(([x,y]) => ({ x,y })),
+};
+
+export function buildSamples(id = 'sunset') {
+  const points = layouts[id];
   // Dense pass for arc length, then uniform resample
   const dense = [];
-  const n = CONTROL.length;
+  const n = points.length;
   for (let i = 0; i < n; i++) {
-    const p0 = CONTROL[(i - 1 + n) % n], p1 = CONTROL[i];
-    const p2 = CONTROL[(i + 1) % n], p3 = CONTROL[(i + 2) % n];
+    const p0 = points[(i - 1 + n) % n], p1 = points[i];
+    const p2 = points[(i + 1) % n], p3 = points[(i + 2) % n];
     for (let s = 0; s < 160; s++) {
       dense.push(catmullRom(p0, p1, p2, p3, s / 160));
     }
@@ -86,16 +133,6 @@ function tracePath(ctx, samples) {
   ctx.closePath();
 }
 
-function offsetPath(ctx, samples, off) {
-  ctx.beginPath();
-  for (let i = 0; i < samples.length; i++) {
-    const s = samples[i];
-    const x = s.x - s.dy * off, y = s.y + s.dx * off;
-    if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-  }
-  ctx.closePath();
-}
-
 // Barrier polylines at ±WALL_OFF from the centerline. Offset paths
 // self-intersect at tight corners, which would drop wall fragments onto the
 // racing line — so any point that ends up closer than WALL_OFF to *any*
@@ -103,7 +140,7 @@ function offsetPath(ctx, samples, off) {
 function buildWallSegments(samples, openings = [], skipRanges = []) {
   const segs = [];
   const minD2 = (WALL_OFF - 4) ** 2;
-  const openD2 = 85 ** 2;
+  const openD2 = 103 ** 2;
   for (const side of [-1, 1]) {
     let cur = null;
     for (let i = 0; i <= N_SAMPLES; i++) {
@@ -171,13 +208,14 @@ function traceSegments(ctx, segs) {
 
 function curvatureAt(samples, i, span = 12) {
   const a = samples[i], b = samples[(i + span) % N_SAMPLES];
-  // cross product sign: + means turning left (screen coords)
+  // In screen coordinates positive rotation turns right.
   return a.dx * b.dy - a.dy * b.dx;
 }
 
-export function buildTrack() {
+export function buildTrack(id = 'sunset') {
+  const neon = id === 'neon', snow = id === 'powder';
   const rng = mulberry32(20260610);
-  const { samples, length } = buildSamples();
+  const { samples, length } = buildSamples(id);
 
   // ---- feature anchors (resolved to sample indices so layout tweaks are safe)
   const idxNear = (x, y) => {
@@ -195,11 +233,12 @@ export function buildTrack() {
     return { x: s.x - s.dy * off, y: s.y + s.dx * off };
   };
 
-  const tunnel = { a: idxNear(2850, 950) + 8, b: idxNear(1700, 900) - 8 };
-  const jumpIdx = idxNear(1250, 1700);            // ramp on the back straight
-  const gap = { a: jumpIdx + 3, b: jumpIdx + 18 }; // dirt gap to fly over
-  const hairpinExit = idxNear(900, 1500);
-  const villageEnd = idxNear(2350, 3480);
+  const anchor = n => idxNear(layouts[id][n].x, layouts[id][n].y);
+  const tunnel = { a: anchor(neon ? 9 : 8) + 8, b: anchor(id === 'sunset' ? 10 : 11) - 8 };
+  const jumpIdx = id === 'sunset' ? idxNear(1250, 1700) : anchor(14) + 18;
+  const gap = { a: jumpIdx + 3, b: jumpIdx + 15 }; // dirt gap to fly over
+  const hairpinExit = anchor(13);
+  const villageEnd = anchor(2);
 
   // Shortcut A: dirt chord across the U-bend (P..R), east of the lake
   const scA = {
@@ -212,275 +251,59 @@ export function buildTrack() {
     { x: 2140, y: 2840 },
     offPt(scA.exit, 0),
   ], 40);
-  // Shortcut B: jump-entry alley between village houses, cuts the final corner
-  const scB = {
-    entry: idxNear(1150, 3050) + 8,
-    exit: idxNear(700, 3200) + 10,
-  };
-  scB.points = polyPoints([
-    offPt(scB.entry, 0),
-    { x: 1010, y: 3180 },
-    { x: 880, y: 3270 },
-    offPt(scB.exit, 0),
-  ], 40);
+  // Start the alley early, with room to align before the launch strip.
+  if (id !== 'sunset') {
+    scA.entry = anchor(15) - 16;
+    scA.exit = anchor(17) + 16;
+    scA.points = polyPoints([at(scA.entry), at(scA.exit)], 38);
+  }
+  const scB = { entry: anchor(18) - 8, exit: anchor(19) + (id === 'sunset' ? 33 : 18) };
+  scB.points = polyPoints([at(scB.entry), at(scB.exit)], 36);
   const shortcuts = [scA, scB];
+  for (const route of shortcuts) {
+    // Ease sharp junctions into the road tangent. A straight chord here can
+    // require a 115-degree change in heading at the exit.
+    if((route===scA && id!=='sunset') || (route===scB && id==='sunset')){
+      const a=at(route.entry),b=at(route.exit);
+      const reach=Math.min(310,Math.hypot(b.x-a.x,b.y-a.y)*.34);
+      const curve=Array.from({length:13},(_,i)=>{
+        const t=i/12,u=1-t;
+        const axis=(k,d)=>a[k]*u**3+3*(a[k]+reach*a[d])*u*u*t+
+          3*(b[k]-reach*b[d])*u*t*t+b[k]*t**3;
+        return {x:axis('x','dx'),y:axis('y','dy')};
+      });
+      route.points=polyPoints(curve,34);
+    }
+    route.distances = [0];
+    for (let j=1;j<route.points.length;j++) {
+      const a=route.points[j-1], b=route.points[j];
+      route.distances.push(route.distances[j-1]+Math.hypot(a.x-b.x,a.y-b.y));
+    }
+  }
   const shortcutOpenings = [...scA.points, ...scB.points];
 
-  const lake = { x: 1430, y: 2580, rx: 380, ry: 290 };
+  const lake = id==='coast' ? {x:1310,y:2010,rx:610,ry:338}
+    : id==='canyon' ? {x:1360,y:1820,rx:380,ry:186}
+    : id==='island' ? {x:1500,y:1980,rx:445,ry:226}
+    : id==='castle' ? {x:1570,y:1990,rx:300,ry:209}
+    : neon ? { x: 1460, y: 2110, rx: 520, ry: 375 }
+    : snow ? { x: 1310, y: 2040, rx: 280, ry: 146 }
+    : { x: 1430, y: 2580, rx: 380, ry: 290 };
+  const bridge = neon ? [anchor(14) + 27, anchor(15) - 19] : [anchor(1) - 25, anchor(1) + 15];
+  const ice = snow ? [anchor(3) - 34, anchor(6) - 16, anchor(12) - 24, anchor(17) + 15] : [];
 
-  // ---- ground texture ----------------------------------------------------
-  const tex = document.createElement('canvas');
-  tex.width = tex.height = WORLD;
-  const g = tex.getContext('2d');
-
-  // grass: two-tone 64px checker + speckle
-  g.fillStyle = '#4f9d44';
-  g.fillRect(0, 0, WORLD, WORLD);
-  g.fillStyle = '#479240';
-  for (let y = 0; y < WORLD / 64; y++) {
-    for (let x = 0; x < WORLD / 64; x++) {
-      if ((x + y) & 1) g.fillRect(x * 64, y * 64, 64, 64);
-    }
-  }
-  g.fillStyle = '#3d8438';
-  for (let i = 0; i < 10000; i++) {
-    g.fillRect((rng() * WORLD) | 0, (rng() * WORLD) | 0, 3, 3);
-  }
-  g.fillStyle = '#5cab50';
-  for (let i = 0; i < 7000; i++) {
-    g.fillRect((rng() * WORLD) | 0, (rng() * WORLD) | 0, 2, 2);
-  }
-
-  // lake with a sandy shore (decorative; sits inside the U-bend, off-track)
-  {
-    g.save();
-    g.translate(lake.x, lake.y);
-    g.fillStyle = '#d8c08a';
-    g.beginPath();
-    g.ellipse(0, 0, lake.rx + 42, lake.ry + 42, 0.2, 0, TAU);
-    g.fill();
-    g.fillStyle = '#2e5fb8';
-    g.beginPath();
-    g.ellipse(0, 0, lake.rx, lake.ry, 0.2, 0, TAU);
-    g.fill();
-    // ripple highlights
-    g.strokeStyle = 'rgba(150,200,255,0.5)';
-    g.lineWidth = 3;
-    for (let i = 0; i < 26; i++) {
-      const a = rng() * TAU;
-      const rr = 0.2 + rng() * 0.7;
-      const cx = Math.cos(a) * lake.rx * rr, cy = Math.sin(a) * lake.ry * rr;
-      g.beginPath();
-      g.moveTo(cx - 12 - rng() * 14, cy);
-      g.lineTo(cx + 12 + rng() * 14, cy);
-      g.stroke();
-    }
-    g.restore();
-  }
-
-  // rocky hill the tunnel passes through (road layer paints over the middle)
-  {
-    traceRange(g, samples, tunnel.a - 14, tunnel.b + 14);
-    g.lineCap = 'round';
-    g.lineWidth = 470;
-    g.strokeStyle = '#4a4254';
-    g.stroke();
-    g.lineWidth = 400;
-    g.strokeStyle = '#564c62';
-    g.stroke();
-    // rocky speckle along the hill
-    for (let i = tunnel.a - 12; i <= tunnel.b + 12; i += 2) {
-      const s = at(i);
-      for (let k = 0; k < 5; k++) {
-        const off = (rng() - 0.5) * 380;
-        g.fillStyle = rng() < 0.5 ? '#3c3548' : '#675c74';
-        g.fillRect((s.x - s.dy * off + (rng() - 0.5) * 30) | 0, (s.y + s.dx * off + (rng() - 0.5) * 30) | 0, 4, 4);
-      }
-    }
-  }
-
-  // road on its own layer so speckle can clip to it
-  const road = document.createElement('canvas');
-  road.width = road.height = WORLD;
-  const rg = road.getContext('2d');
-  rg.lineJoin = 'round';
-  // barriers first, so the road paints over any remaining overlap.
   // No barriers through the village — the houses line the road there.
   const wallSegments = buildWallSegments(samples, shortcutOpenings, [
     { a: 6, b: villageEnd - 4 },
   ]);
-  rg.lineCap = 'round';
-  traceSegments(rg, wallSegments);
-  rg.lineWidth = 16;
-  rg.strokeStyle = '#23232e';
-  rg.stroke();
-  rg.lineWidth = 11;
-  rg.strokeStyle = '#e8e4dc';
-  rg.stroke();
-  rg.setLineDash([20, 20]);
-  rg.strokeStyle = '#cf3a30';
-  rg.stroke();
-  rg.setLineDash([]);
-  // curb: white base, red dashes over it
-  tracePath(rg, samples);
-  rg.lineWidth = ROAD_W + 18;
-  rg.strokeStyle = '#e8e4dc';
-  rg.stroke();
-  rg.setLineDash([26, 26]);
-  rg.strokeStyle = '#cf3a30';
-  rg.stroke();
-  rg.setLineDash([]);
-  // asphalt
-  rg.lineWidth = ROAD_W;
-  rg.strokeStyle = '#63636e';
-  rg.stroke();
-  // asphalt speckle (clipped onto existing pixels)
-  rg.globalCompositeOperation = 'source-atop';
-  for (let i = 0; i < 18000; i++) {
-    rg.fillStyle = rng() < 0.5 ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.08)';
-    rg.fillRect((rng() * WORLD) | 0, (rng() * WORLD) | 0, 3, 3);
-  }
-  rg.globalCompositeOperation = 'source-over';
-  // edge lines + dashed centerline
-  for (const off of [-(ROAD_W / 2 - 6), ROAD_W / 2 - 6]) {
-    offsetPath(rg, samples, off);
-    rg.lineWidth = 3;
-    rg.strokeStyle = 'rgba(235,235,225,0.85)';
-    rg.stroke();
-  }
-  tracePath(rg, samples);
-  rg.setLineDash([16, 34]);
-  rg.lineWidth = 3;
-  rg.strokeStyle = 'rgba(220,200,110,0.8)';
-  rg.stroke();
-  rg.setLineDash([]);
-
-  // boost pads at hand-picked spots: village exit, tunnel exit,
-  // hairpin exit (carries speed into the jump), after the U-bend
   const boostPads = [
     (villageEnd + 22) % N_SAMPLES,
     (tunnel.b + 26) % N_SAMPLES,
     (hairpinExit + 24) % N_SAMPLES,
     (scA.exit + 40) % N_SAMPLES,
   ];
-  for (const idx of boostPads) {
-    const s = samples[idx];
-    rg.save();
-    rg.translate(s.x, s.y);
-    rg.rotate(Math.atan2(s.dy, s.dx));
-    rg.fillStyle = '#e87820';
-    for (let k = 0; k < 3; k++) {
-      const ox = k * 20 - 20;
-      rg.beginPath();
-      rg.moveTo(ox + 14, 0);
-      rg.lineTo(ox - 4, -18);
-      rg.lineTo(ox + 4, -18);
-      rg.lineTo(ox + 14 + 8, 0);
-      rg.lineTo(ox + 4, 18);
-      rg.lineTo(ox - 4, 18);
-      rg.closePath();
-      rg.fill();
-    }
-    rg.restore();
-  }
-
-  // start / finish checker band at sample 0
-  {
-    const s = samples[0];
-    rg.save();
-    rg.translate(s.x, s.y);
-    rg.rotate(Math.atan2(s.dy, s.dx));
-    const sq = 10, half = (ROAD_W / 2 - 8);
-    for (let row = 0; row < 2; row++) {
-      for (let j = -Math.floor(half / sq); j < Math.floor(half / sq); j++) {
-        rg.fillStyle = (row + j) & 1 ? '#1c1c20' : '#f2f2ee';
-        rg.fillRect(row * sq - sq, j * sq, sq, sq);
-      }
-    }
-    rg.restore();
-  }
-
-  // dirt shortcuts
-  const drawPoly = (ctx2, pts) => {
-    ctx2.beginPath();
-    ctx2.moveTo(pts[0].x, pts[0].y);
-    for (let i = 1; i < pts.length; i++) ctx2.lineTo(pts[i].x, pts[i].y);
-  };
-  for (const sc of shortcuts) {
-    rg.lineCap = 'round';
-    drawPoly(rg, sc.points);
-    rg.lineWidth = 52;
-    rg.strokeStyle = '#7c6240';
-    rg.stroke();
-    rg.lineWidth = 44;
-    rg.strokeStyle = '#9a7b4f';
-    rg.stroke();
-    for (const p of sc.points) {
-      for (let k = 0; k < 3; k++) {
-        rg.fillStyle = rng() < 0.5 ? '#8a6c42' : '#ab8c5e';
-        rg.fillRect((p.x + (rng() - 0.5) * 36) | 0, (p.y + (rng() - 0.5) * 36) | 0, 4, 4);
-      }
-    }
-  }
-
-  // dirt gap on the ramp straight (you're meant to fly over it)
-  traceRange(rg, samples, gap.a, gap.b);
-  rg.lineWidth = ROAD_W - 8;
-  rg.strokeStyle = '#8a6c42';
-  rg.stroke();
-  for (let i = gap.a; i <= gap.b; i++) {
-    const s = at(i);
-    for (let k = 0; k < 6; k++) {
-      const off = (rng() - 0.5) * (ROAD_W - 20);
-      rg.fillStyle = rng() < 0.5 ? '#7c6240' : '#9a7b4f';
-      rg.fillRect((s.x - s.dy * off) | 0, (s.y + s.dx * off) | 0, 4, 4);
-    }
-  }
-
-  // ramps: striped launch strips painted across the road
-  const paintRamp = (idx, width) => {
-    const s = at(idx);
-    rg.save();
-    rg.translate(s.x, s.y);
-    rg.rotate(Math.atan2(s.dy, s.dx));
-    rg.fillStyle = '#c8a020';
-    rg.fillRect(-4, -width / 2, 26, width);
-    rg.fillStyle = '#2a2a30';
-    for (let yy = -width / 2; yy < width / 2; yy += 16) {
-      rg.beginPath();
-      rg.moveTo(-4, yy + 16);
-      rg.lineTo(8, yy + 8);
-      rg.lineTo(-4, yy);
-      rg.closePath();
-      rg.fill();
-    }
-    rg.fillStyle = '#ffd83d';
-    rg.fillRect(20, -width / 2, 4, width);
-    rg.restore();
-  };
-  paintRamp(jumpIdx, ROAD_W - 24);
-
-  g.drawImage(road, 0, 0);
-
-  // alley jump strip sits on the shortcut, painted onto the final texture
-  const alleyJump = scB.points[1];
+  const alleyJump = scB.points[5];
   const alleyDir = Math.atan2(scB.points[2].y - scB.points[1].y, scB.points[2].x - scB.points[1].x);
-  {
-    g.save();
-    g.translate(alleyJump.x, alleyJump.y);
-    g.rotate(alleyDir);
-    g.fillStyle = '#c8a020';
-    g.fillRect(-4, -20, 22, 40);
-    g.fillStyle = '#2a2a30';
-    for (let yy = -20; yy < 20; yy += 13) {
-      g.beginPath();
-      g.moveTo(-4, yy + 13); g.lineTo(7, yy + 6); g.lineTo(-4, yy);
-      g.closePath();
-      g.fill();
-    }
-    g.restore();
-  }
-
   // ---- surface map (half resolution) --------------------------------------
   const SURF_SIZE = WORLD / 2;
   const SURF_SHIFT = Math.log2(SURF_SIZE);
@@ -522,10 +345,11 @@ export function buildTrack() {
     sg.beginPath();
     sg.moveTo(sc.points[0].x, sc.points[0].y);
     for (let i = 1; i < sc.points.length; i++) sg.lineTo(sc.points[i].x, sc.points[i].y);
-    sg.lineWidth = 46;
+    sg.lineWidth = sc === scB ? 60 : 46;
     sg.stroke();
   }
   traceRange(sg, samples, gap.a, gap.b);
+  sg.lineCap = 'butt';
   sg.lineWidth = ROAD_W - 8;
   sg.stroke();
   // jump strips (saturated blue)
@@ -543,12 +367,21 @@ export function buildTrack() {
     sg.fillRect(-4, -20, 22, 40);
     sg.restore();
   }
+  for (const idx of ice) {
+    traceRange(sg, samples, idx, idx + 18);
+    sg.lineCap = 'butt';
+    sg.lineWidth = 92;
+    sg.strokeStyle = 'rgb(0,170,160)';
+    sg.stroke();
+  }
   // tunnel tube: tight walls hugging the road edges through the hill
   sg.strokeStyle = 'rgb(0,255,0)';
   sg.lineWidth = 10;
-  for (const off of [-(ROAD_W / 2 + 8), ROAD_W / 2 + 8]) {
-    traceRange(sg, samples, tunnel.a, tunnel.b, off);
-    sg.stroke();
+  for (const [start, end, width] of [[tunnel.a, tunnel.b, TUNNEL_HALF], [...bridge, 70]]) {
+    for (const off of [-width, width]) {
+      traceRange(sg, samples, start, end, off);
+      sg.stroke();
+    }
   }
   sg.restore();
   const sdata = sg.getImageData(0, 0, SURF_SIZE, SURF_SIZE).data;
@@ -558,6 +391,7 @@ export function buildTrack() {
     const g2 = sdata[i * 4 + 1];
     const b = sdata[i * 4 + 2];
     surface[i] = (g2 >= 100 && r < 40 && b < 100) ? SURF.WALL
+      : g2 > 130 && b > 120 && r < 40 ? SURF.ICE
       : b >= 220 ? SURF.JUMP
       : b >= 100 ? SURF.DIRT
       : r >= 180 ? SURF.BOOST
@@ -572,7 +406,7 @@ export function buildTrack() {
   };
 
   // ---- decorations ---------------------------------------------------------
-  const decor = [];
+  let decor = [];
   const inIdxRange = (i, a, b) => {
     const n = ((i - a + N_SAMPLES) % N_SAMPLES);
     return n <= ((b - a + N_SAMPLES) % N_SAMPLES);
@@ -585,23 +419,25 @@ export function buildTrack() {
   // start banner + invisible posts holding it up
   {
     const b = offPt(1, 0);
-    decor.push({ type: 'banner', x: b.x, y: b.y, size: 170 });
+    decor.push({ type: 'banner', ...b, angle: Math.atan2(at(1).dy, at(1).dx) });
     for (const off of [-72, 72]) {
       const p = offPt(1, off);
       decor.push({ type: 'post', x: p.x, y: p.y, size: 0, invisible: true, solid: true, radius: 9 });
     }
   }
-  // grandstand just past the line, outside the left barrier
+  // Grandstand just past the line, outside the left barrier.
   {
-    const p = offPt(14, -128);
-    decor.push({ type: 'grandstand', x: p.x, y: p.y, size: 120, solid: true, radius: 34 });
+    const p = offPt(14, -164);
+    decor.push({ type: 'grandstand', ...p, angle: Math.atan2(at(14).dy, at(14).dx), size: 120, solid: true, radius: 34 });
   }
   // village houses line the boulevard on both sides
   for (let i = 24, v = 0; i < villageEnd - 8; i += 26, v++) {
     for (const side of [-1, 1]) {
       if (rng() < 0.25) continue;
-      const p = offPt(i + (side > 0 ? 9 : 0), side * (94 + rng() * 12));
-      decor.push({ type: 'house', variant: v % 3, x: p.x, y: p.y, size: 64 + rng() * 10, solid: true, radius: 21 });
+      const idx = i + (side > 0 ? 9 : 0);
+      const p = offPt(idx, side * (124 + rng() * 12));
+      const angle = Math.atan2(at(idx).dy, at(idx).dx);
+      decor.push({ type: 'house', variant: v % 3, ...p, angle, size: 64 + rng() * 10, solid: true, radius: 21 });
       v++;
     }
     if (i % 52 < 26) {
@@ -613,25 +449,19 @@ export function buildTrack() {
   for (const [pt, ang] of [[scB.points[(scB.points.length * 0.35) | 0], alleyDir], [scB.points[(scB.points.length * 0.65) | 0], alleyDir]]) {
     for (const side of [-1, 1]) {
       decor.push({
-        type: 'house', variant: (rng() * 3) | 0,
-        x: pt.x - Math.sin(ang) * 58 * side,
-        y: pt.y + Math.cos(ang) * 58 * side,
+        type: 'house', variant: (rng() * 3) | 0, angle: ang,
+        x: pt.x - Math.sin(ang) * 78 * side,
+        y: pt.y + Math.cos(ang) * 78 * side,
         size: 62, solid: true, radius: 22,
       });
     }
   }
-  // tunnel portals + interior lamps (visual only — the tube walls do the work)
+  // The tunnel renderer uses the same cross-sections as the solid posts.
   for (const idx of [tunnel.a, tunnel.b]) {
-    const p = offPt(idx, 0);
-    decor.push({ type: 'portal', x: p.x, y: p.y, size: 168 });
     for (const off of [-74, 74]) {
       const q = offPt(idx, off);
       decor.push({ type: 'post', x: q.x, y: q.y, size: 0, invisible: true, solid: true, radius: 9 });
     }
-  }
-  for (let i = tunnel.a + 18; i < tunnel.b - 8; i += 22) {
-    const p = offPt(i, (i % 44 < 22 ? 1 : -1) * 50);
-    decor.push({ type: 'lamp', x: p.x, y: p.y, size: 24 });
   }
   // balloons by the lake shore and the village entrance
   for (const [bx, by] of [[lake.x - lake.rx - 90, lake.y - 120], [lake.x + lake.rx + 70, lake.y + 60], [lake.x, lake.y + lake.ry + 90]]) {
@@ -664,6 +494,22 @@ export function buildTrack() {
     if (nearLake(x, y, 120) || nearShortcut(x, y, 90)) continue;
     decor.push({ type: 'tree', variant: (rng() * 3) | 0, x, y, size: 30 + rng() * 14, solid: true, radius: 9 });
   }
+  // A second, non-colliding treeline gives the bends parallax. Keep these
+  // well behind barriers, clear of crossovers, shortcuts and the lake.
+  const woods = mulberry32(420);
+  for (let i = villageEnd; i < N_SAMPLES - 75; i += 4) {
+    if (inIdxRange(i, tunnel.a - 18, tunnel.b + 18)) continue;
+    const forest = i < tunnel.a;
+    for (const side of [-1, 1]) {
+      if (woods() > (forest ? 0.92 : 0.54)) continue;
+      const off = (146 + woods() * 180) * side;
+      const p = offPt(i, off);
+      if (nearLake(p.x, p.y, 50) || nearShortcut(p.x, p.y, 95) ||
+          surfaceAt(p.x | 0, p.y | 0) !== SURF.GRASS ||
+          samples.some(s => (s.x - p.x) ** 2 + (s.y - p.y) ** 2 < 138 ** 2)) continue;
+      decor.push({ type: 'tree', ...p, variant: i % 3, size: 38 + woods() * 40 });
+    }
+  }
   // arrow signs before the two sharpest corners
   const curvs = [];
   for (let i = 0; i < N_SAMPLES; i += 6) {
@@ -681,7 +527,7 @@ export function buildTrack() {
       const side = cv.c > 0 ? -1 : 1; // outside of the turn
       decor.push({
         type: 'sign',
-        dir: cv.c > 0 ? -1 : 1,
+        dir: Math.sign(cv.c),
         x: s.x - s.dy * (ROAD_W / 2 + 26) * side,
         y: s.y + s.dx * (ROAD_W / 2 + 26) * side,
         size: 24,
@@ -689,7 +535,86 @@ export function buildTrack() {
     }
   }
 
-  // ---- item boxes ----------------------------------------------------------
+  for (const i of [42, 102, tunnel.b+42, scA.entry-63, scA.exit+33]) {
+    const s=at(i);
+    const side = i%3 ? -1 : 1;
+    decor.push({type:'landmark', ...offPt(i,side*172),angle:Math.atan2(s.dy,s.dx),size:120});
+  }
+  if (neon) {
+    for (const d of decor) {
+      if (d.type === 'tree') {
+        d.type = 'tower';
+        d.angle = 0;
+        d.size = d.solid ? 30 : 60;
+      }
+      if (d.type === 'house') d.type = 'tower';
+    }
+  }
+  // Check the whole route, not just the bend that spawned the scenery.
+  const clearSite = (x,y,radius) =>
+    !nearShortcut(x,y,radius+43) &&
+    !samples.some(p=>(p.x-x)**2+(p.y-y)**2 < (radius+70)**2);
+  decor=decor.filter(d=>{
+    const radius={house:40,tower:d.size*.6,tree:d.size*.45,bush:d.size*.72,
+      landmark:92,grandstand:67,lamp:5,sign:15}[d.type];
+    if(!radius)return true;
+    if(!clearSite(d.x,d.y,radius))return false;
+    if(d.type==='house'||d.type==='tower')d.radius=radius*.8;
+    d.footprint=radius;
+    return true;
+  });
+  const obstacles=decor.filter(d=>d.footprint>=10 && d.type!=='sign' && d.type!=='bush');
+  function cameraClearance(x,y,dx,dy,arm){
+    for(const d of obstacles){
+      const u=x-d.x,v=y-d.y;
+      const along=u*dx+v*dy,r=d.footprint+6;
+      if(along<=0||along>arm+r)continue;
+      const side=u*dy-v*dx;
+      if(Math.abs(side)<r)arm=Math.min(arm,Math.max(44,along-Math.sqrt(r*r-side*side)));
+    }
+    return arm;
+  }
+  // Profiled cross-sections shared by projection, physics and the road mesh.
+  const mountain=id==='castle'||id==='canyon';
+  const rises = [
+    [...bridge, 18, 0],
+    [anchor(2)+24, anchor(4)+20, mountain?105:snow ? 48 : 32, .078],
+    [anchor(5)-16, anchor(6)+34, mountain?72:snow ? 38 : 24, .062],
+    [anchor(6)+38, tunnel.a-18, mountain?82:snow ? 42 : 24, .065],
+    [tunnel.b+12, hairpinExit-10, mountain?68:snow ? 37 : 25, .075],
+  ].filter(([a,b]) => b-a >= 28);
+  const elevationBins = new Map();
+  const bin = (x,y) => (x>>7) + (y>>7)*64;
+  for (const [start,end,height,bank] of rises) {
+    for (let i=start; i<=end; i++) {
+      const s=at(i), shape=Math.sin(Math.PI*(i-start)/(end-start))**2;
+      s.elevation = height * shape;
+      s.grade = height*Math.PI*Math.sin(2*Math.PI*(i-start)/(end-start))/((end-start)*length/N_SAMPLES);
+      s.bank = -bank * shape * Math.tanh(curvatureAt(samples,i-9,18)*4);
+      if (i===end) continue;
+      for(let x=s.x-132;x<=s.x+260;x+=128) for(let y=s.y-132;y<=s.y+260;y+=128) {
+        const key=bin(x,y);
+        if(!elevationBins.has(key)) elevationBins.set(key,[]);
+        elevationBins.get(key).push(i);
+      }
+    }
+  }
+  const elevationAt = (x, y) => {
+    const indices = elevationBins.get(bin(x,y));
+    if (!indices) return 0;
+    let best = 124**2, z=0;
+    for(const i of indices) {
+      const a=samples[i], b=samples[i+1];
+      const dx=b.x-a.x, dy=b.y-a.y;
+      const f=Math.max(0,Math.min(1,((x-a.x)*dx+(y-a.y)*dy)/(dx*dx+dy*dy)));
+      const dist=(x-a.x-f*dx)**2+(y-a.y-f*dy)**2;
+      if(dist>=best) continue;
+      best=dist;
+      const lateral=(y-a.y)*a.dx-(x-a.x)*a.dy;
+      z=a.elevation+(b.elevation-a.elevation)*f+lateral*(a.bank+(b.bank-a.bank)*f);
+    }
+    return z;
+  };
   const itemBoxes = [];
   for (const idx of [60, (tunnel.b + 45) % N_SAMPLES, (scA.entry - 40 + N_SAMPLES) % N_SAMPLES]) {
     for (const off of [-34, 0, 34]) {
@@ -759,14 +684,17 @@ export function buildTrack() {
   }
 
   return {
-    name: 'SUNSET LOOP GP',
-    texture: tex,
-    surfaceAt,
+    ...TRACKS.find(t => t.id === id),
+    bridge, ice, elevationAt, rises, jumpIdx,
+    surfaceAt,clearSite,cameraClearance,
     samples,
     length,
     boostPads,
     itemBoxes,
     decor,
+    billboards: decor.filter(d => !d.invisible && d.angle == null),
+    animated: decor.filter(d => ['house','grandstand','banner'].includes(d.type)),
+    wallSegments,
     solids: decor.filter((d) => d.solid),
     tunnels: [tunnel],
     shortcuts,
@@ -792,6 +720,22 @@ export function buildTrack() {
 
 export function nearestSampleIdx(track, x, y, hint, wide = false) {
   const samples = track.samples;
+  // Project progress along a shortcut, not across the nearest hairpin.
+  for (const sc of track.shortcuts || []) {
+    if (!sc.distances || (hint != null && (hint < sc.entry-20 || hint > sc.exit+40))) continue;
+    let best=31**2, dist=-1;
+    for(let j=1;j<sc.points.length;j++) {
+      const a=sc.points[j-1], b=sc.points[j];
+      const dx=b.x-a.x, dy=b.y-a.y;
+      const f=Math.min(1,Math.max(0,((x-a.x)*dx+(y-a.y)*dy)/(dx*dx+dy*dy)));
+      const d=(x-a.x-f*dx)**2+(y-a.y-f*dy)**2;
+      if (d>=best) continue;
+      best=d;
+      dist=sc.distances[j-1]+f*(sc.distances[j]-sc.distances[j-1]);
+    }
+    const len=sc.distances.at(-1);
+    if (dist>12 && dist<len-12) return Math.round(sc.entry+(sc.exit-sc.entry)*dist/len);
+  }
   if (hint == null) {
     let best = 0, bd = Infinity;
     for (let i = 0; i < N_SAMPLES; i += 4) {

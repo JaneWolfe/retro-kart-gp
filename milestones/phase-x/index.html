@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Retro Kart GP 3D</title>
+  <link rel="stylesheet" href="styles.css?v=3d">
+</head>
+<body>
+  <canvas id="world"></canvas>
+  <canvas id="hud"></canvas>
+  <div id="loading" role="status">Starting Retro Kart GP 3D...</div>
+  <div id="local-start" hidden>
+    <h1>Retro Kart GP 3D</h1>
+    <a href="http://localhost:8000/?build=3d">Play on localhost</a>
+    <p>Server offline? Double-click <strong>Play 3D.command</strong> in the game folder.</p>
+  </div>
+  <a id="classic" href="milestones/gt-o/">GT milestone</a>
+  <noscript>Retro Kart GP requires JavaScript.</noscript>
+  <script>
+    const loading = document.getElementById('loading');
+    if (location.protocol === 'file:') {
+      loading.hidden = true;
+      document.getElementById('local-start').hidden = false;
+      document.getElementById('classic').href = 'http://localhost:8000/milestones/gt-o/';
+    } else {
+      import('./src/main.js?v=3d').catch(error => {
+        console.error(error);
+        loading.textContent = 'Game files could not load. Restart Play 3D.command and refresh this page.';
+      });
+    }
+  </script>
+</body>
+</html>

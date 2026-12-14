@@ -1,8 +1,112 @@
-# TEST_CHECKLIST — Retro Kart GP (Day 1)
+# Retro Kart GP 3D: World Tour
+
+## AF checkpoint (before AG)
+
+- Passed 28 Node tests and three-track browser suite: 18 race scenarios
+  plus three cup rounds. Checked 4,464 road and shortcut samples.
+- Checked moving WebGL pixels and screenshots for desktop, portrait and
+  landscape phone dimensions, both split layouts, results and replay.
+- Played a finish tape, returned to results and checked scores did not change.
+
+## AH local verification
+
+Run `node --experimental-default-type=module --test tests/*.test.mjs`.
+For the browser suite, open the game in a fresh profile and run
+`await (await import('./tools/playtest.mjs')).playtest()` in the console.
+The suite writes actual results and ghosts, so do not use a personal profile.
+
+- Passed 32 Node tests including simulated standard-pad buttons, analogue
+  input, disconnect, suspension recovery, slipstream and rewind buffer.
+- Seven routes, three difficulties, two-lap trials and both split layouts:
+  42 scenarios plus seven championship rounds. Checked 10,514 route samples.
+- Three seeded three-lap Hard races per circuit to check shortcut collisions.
+- Headless Chrome at 1280x800: short samples near the start, approximately
+  60 fps on this machine. Mango Atoll's sampled stacked view went from
+  about 537k to 180k triangles per view after the vegetation changes.
+- Checked local launch destinations and loaded both previous editions.
+- Still manual: a real controller, two human players, sustained low-end
+  device performance and listening for audio balance.
+
+## Phase X: local playtest
+
+Run `node --experimental-default-type=module --test tests/*.test.mjs`.
+Use Play 3D.command and Play GT.command for the two local editions.
+
+- [x] Verify browser rendering and pixel changes at 1280x800, 844x390
+      and 390x844. Inspect both split layouts, bridge, tunnel and jump.
+- [x] Simulate three laps with three seeds per difficulty per circuit.
+      Check the player finishes; results may project unfinished rivals.
+- [x] Complete two-lap Time Trial and two-driver simulations on every track.
+- [x] Choose paint, finish a three-round cup and check career after reload.
+- [x] Drive using keyboard, change camera, pause and return using pointer.
+- [x] Open the Phase O link, start a GT race and test archive integrity.
+- [ ] Compare controllers and keyboard in a two-person race.
+- [ ] Check sound levels and sustained frame pacing on real devices.
+- [ ] Check camera visibility during collisions and off-road recovery by hand.
+
+The remaining notes below describe the earlier editions.
+
+## GT (G through O): local playtest
+
+These checks supersede older references to visible FPS/CP labels, original
+grid positions, RK1 ghosts and small karts.
+
+- [ ] Compare partial and full steering, triggers and reversing on a physical pad.
+- [ ] Compare jump camera and road crests in all three chase modes.
+- [ ] Drive side by side in both split layouts with two people.
+- [ ] Check sound balance with headphones, especially passing and tunnels.
+- [ ] Compare keyboard countersteer and release at both charge levels.
+
+## Phases E and F: local playtest
+
+Run `node --experimental-default-type=module --test tests/*.test.mjs`.
+
+- [x] Simulated Single Race, Time Trial and 2 Player to completion on
+      all three circuits. Ran three-lap Hard simulations and checked ice.
+- [x] Keyboard-driven cup opening at Neon Harbor, points, route, podium,
+      and local persistence of career and paint after reload.
+- [x] Independent ghost records on reload and wrong-circuit rejection.
+- [x] Chrome and Brave short desktop frame samples, narrow Chrome canvas,
+      keyboard controls, music selection and rival voice levels.
+- [x] Title demo starts and exits without updating career.
+- [ ] Two humans sharing a keyboard, plus physical gamepad and keyboard.
+- [ ] Listen for music balance, passing engines, overtake and podium cues.
+- [ ] Playtest ice grip, drifting and difficulty on other machines and Safari.
+- [ ] Long-session performance, tab switching and repeated cup restarts.
 
 Run `python3 -m http.server 8000`, open <http://localhost:8000>.
 
-## Automated checks already done this session (headless browser)
+## Phase D
+
+Run `node --experimental-default-type=module --test tests/*.test.mjs`
+with Node 22 to include both rendering and race rule tests.
+
+- [x] Transparent openings, near-plane clipping, ceiling coverage, and
+      reduced-motion camera behavior tested without a browser.
+- [x] Chrome: checked gate, village, tunnel entry, interior, exit, sharp
+      turns, engine reflection gain, split-screen isolation and full laps.
+- [x] Checked canvas pixels and framing at 1280x800 and 390x844.
+- [ ] Human playtest: steering lean, boost pullback, engine reflection level,
+      gate clearance, and split-screen frame pacing on target hardware.
+
+## Phase C
+
+Run `node --experimental-default-type=module --test tests/race.test.mjs`
+with Node 22 for race rules, controls, and replay regression tests.
+No Node installation is needed to play.
+
+- [x] Chrome: simulated three-lap GP, five-lap Time Trial and two-player
+      races through results. Checked keyboard selection, P2 independence,
+      pause, restart, and rematch preserving driver order.
+- [x] Record survives reload; simulated copy/paste loads a guest only
+      for this session. Invalid codes and wrong tracks are rejected.
+- [x] Widescreen and CRT split layouts, camera framing, 390px viewport fit.
+- [ ] Race with two humans. Check simultaneous key rollover on the actual
+      keyboard, plus gamepad P1 and keyboard P2.
+- [ ] Share a ghost through a real chat or text editor between browsers.
+- [ ] Compare replay visibility, handling and frame pacing with two drivers.
+
+## Earlier automated checks (headless browser)
 - [x] Game boots with zero console errors/warnings
 - [x] Retro BIOS boot screen renders (asset report lines), skippable with Enter
 - [x] Boot → Title → Menu → Select → Race → Results → Menu full loop
@@ -22,7 +126,7 @@ Run `python3 -m http.server 8000`, open <http://localhost:8000>.
 - [x] Solid decor collision: full-speed ram into a house stops at the
       collision ring, never clips inside
 - [x] AI completes laps on the new layout (best laps ~57-60s)
-- [x] Mode select -> kart -> track select flow; locked tracks buzz + shake
+- [x] Mode select -> kart -> circuit map; all tracks selectable
 - [x] Time Trial: solo kart, no item boxes, LAST/BEST HUD, per-lap results
 - [x] Difficulty/laps/reduced-motion options change live and persist
 - [x] Gamepad mapping verified end-to-end via stubbed Gamepad API
@@ -92,13 +196,12 @@ Run `python3 -m http.server 8000`, open <http://localhost:8000>.
       punishes but doesn't feel broken
 - [ ] Both shortcuts are findable and worth it with a clean line/boost
       (A: dirt chord across the U-bend; B: jump-entry alley before the finish)
-- [ ] Tunnel: overlay fades in/out smoothly, lamps pass by, tube walls bounce
+- [ ] Tunnel: lamps pass by, ceiling stays continuous, tube walls bounce
 - [ ] Village houses feel solid but never block the racing line
-- [ ] Banner/portal arches read OK head-on (they're billboards — known skew
-      when passed at an angle)
+- [ ] Banner/portal openings read clearly head-on and from the side
 - [ ] Minimap reads: lake blob, brown shortcut lines, darker tunnel section
 - [ ] Boost pads (orange chevrons) give a burst + sound
-- [ ] Item box pickup → flashing slot → turbo; X/Right Shift fires it
+- [ ] Item box pickup → roulette → one of four items; X/Right Shift fires it
 - [ ] R recovers to the track centerline facing forward
 - [ ] Driving backwards for >1.5s shows WRONG WAY
 - [ ] Bumping AI karts pushes both apart with a thud
@@ -120,6 +223,6 @@ Run `python3 -m http.server 8000`, open <http://localhost:8000>.
 - [ ] Hiding the tab mid-race auto-pauses
 - [ ] Backtick shows FPS/speed/surface debug overlay
 
-### Known-bug verification (expected failures, don't file twice)
-See HANDOFF.md "Known bugs" — trees/signs have no collision, item is always
-turbo, AI doesn't drift, far-distance ground shimmers.
+### Known limitations
+See the latest HANDOFF.md entry. Signs are decorative, trees are solid,
+and distant ground can shimmer.

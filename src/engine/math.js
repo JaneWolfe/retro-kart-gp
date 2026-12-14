@@ -45,8 +45,10 @@ export function mulberry32(seed) {
 
 export function formatTime(seconds) {
   if (seconds == null || !isFinite(seconds)) return "-'--\"--";
-  const m = Math.floor(seconds / 60);
-  const s = Math.floor(seconds % 60);
-  const c = Math.floor((seconds * 100) % 100);
+  // Ignore accumulated 60 Hz rounding noise at exact hundredths.
+  const hundredths = Math.floor(seconds * 100 + 1e-6);
+  const m = Math.floor(hundredths / 6000);
+  const s = Math.floor(hundredths / 100) % 60;
+  const c = hundredths % 100;
   return `${m}'${String(s).padStart(2, '0')}"${String(c).padStart(2, '0')}`;
 }

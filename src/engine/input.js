@@ -18,6 +18,16 @@ const KEYMAP = {
   KeyM: 'mute',
   KeyF: 'fullscreen',
   KeyC: 'camera',
+  KeyG: 'ghost',
+  KeyV: 'replay',
+  KeyW: 'p2up',
+  KeyS: 'p2down',
+  KeyA: 'p2left',
+  KeyD: 'p2right',
+  ShiftLeft: 'p2drift',
+  KeyQ: 'p2item',
+  KeyE: 'p2recover',
+  KeyZ: 'p2camera',
   Backquote: 'debug',
 };
 
@@ -33,6 +43,7 @@ class Input {
     this.down = new Set();
     this.pressed = new Set();
     this.gpDown = new Set();      // actions currently held on the gamepad
+    this.stick = this.gas = this.stop = 0;
     this.gamepadConnected = false;
     this.anyPressed = false;
     this.onFirstInteraction = null; // used to unlock audio
@@ -41,6 +52,7 @@ class Input {
 
   init() {
     window.addEventListener('keydown', (e) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
       const action = KEYMAP[e.code];
       if (action) e.preventDefault();
       if (!this._interacted) {
@@ -72,6 +84,20 @@ class Input {
   isDown(action) { return this.down.has(action) || this.gpDown.has(action); }
   justPressed(action) { return this.pressed.has(action); }
 
+  drive(second = false) {
+    const prefix = second ? 'p2' : '';
+    const key = action => this.down.has(prefix + action) || (!second && this.gpDown.has('pad' + action));
+    return {
+      throttle: this.isDown(prefix + 'up') || (!second && this.isDown('accel')) ? 1 : second ? 0 : this.gas,
+      brake: this.isDown(prefix + 'down') || (!second && this.isDown('brake')) ? 1 : second ? 0 : this.stop,
+      steer: Number(key('right')) - Number(key('left')) || (second ? 0 : this.stick),
+      drift: this.isDown(prefix + 'drift'),
+      driftPressed: this.justPressed(prefix + 'drift'),
+      useItem: this.justPressed(prefix + 'item'),
+      recover: this.justPressed(prefix + 'recover'),
+    };
+  }
+
   // Call once per update step, before scenes read input
   pollGamepad() {
     const pads = navigator.getGamepads ? navigator.getGamepads() : [];
@@ -79,9 +105,13 @@ class Input {
     for (const p of pads) { if (p && p.connected) { gp = p; break; } }
     this.gamepadConnected = !!gp;
     const next = new Set();
+    this.stick = this.gas = this.stop = 0;
     if (gp) {
       const b = (i) => !!gp.buttons[i]?.pressed;
       const ax = gp.axes[0] || 0;
+      this.stick = Math.sign(ax) * Math.pow(Math.max(0, (Math.abs(ax) - 0.12) / 0.88), 1.35);
+      if (b(14)) next.add('padleft');
+      if (b(15)) next.add('padright');
       if (ax < -GP_DEADZONE || b(14)) next.add('left');
       if (ax > GP_DEADZONE || b(15)) next.add('right');
       if (b(12)) next.add('up');
@@ -90,8 +120,10 @@ class Input {
       if (b(1)) next.add('brake'); // brake only — 'back' would pause mid-race
       if (b(2) || b(3)) next.add('item');
       if (b(4) || b(5)) next.add('drift');
-      if (b(6)) next.add('brake');
-      if (b(7)) next.add('accel');
+      this.stop = gp.buttons[6]?.value ?? Number(b(6));
+      this.gas = gp.buttons[7]?.value ?? Number(b(7));
+      if (b(10)) next.add('recover');
+      if (b(11)) next.add('camera');
       if (b(8)) next.add('back');  // select button backs out of menus
       if (b(9)) next.add('pause');
     }

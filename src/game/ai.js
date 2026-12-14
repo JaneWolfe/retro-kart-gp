@@ -13,6 +13,8 @@ export class AIController {
     this.track = track;
     this.skill = skill;          // 0.85..1.05 — scales corner speed & reactions
     this.lineOffset = ((seed % 3) - 1) * 16;
+    this.attack = [0.5, 0.25, 0.85][seed % 3];
+    this.passOffset = 0;
     this.offsetPhase = seed * 2.1;
     this.stuckT = 0;
     this.reverseT = 0;
@@ -40,6 +42,7 @@ export class AIController {
     // stuck → back up briefly
     if (this.reverseT > 0) {
       this.reverseT -= dt;
+      if (this.reverseT <= 0) this.drifting = false;
       return { throttle: 0, brake: 1, steer: 0, drift: false, driftPressed: false, useItem: false };
     }
     if (speed < 18 && k.spinT <= 0) {
@@ -61,41 +64,76 @@ export class AIController {
     if (!this.scPath && this.scCooldown <= 0 && race?.allowShortcuts && t.shortcuts) {
       for (const sc of t.shortcuts) {
         const d = (sc.entry - k.sampleIdx + N_SAMPLES) % N_SAMPLES;
-        if (d > 0 && d < 8 && Math.random() < 0.03) {
-          this.scPath = { pts: sc.points, i: 1 };
+        if (d > 12 && d < 20 && Math.random() < .02 + .023*this.attack) {
+          this.scPath = { pts: sc.points, exit: sc.exit, i: 1, until: time + 9 };
+          this.drifting = false;
           break;
         }
       }
     }
 
     // target: shortcut waypoint or lookahead on the racing line
+    // Don't circle back for a missed marker after jumping or taking a hit.
+    if (this.scPath) {
+      const path = this.scPath;
+      while (path.i < path.pts.length) {
+        const p = path.pts[path.i], prev = path.pts[path.i - 1];
+        const ahead = (p.x-k.x)*(p.x-prev.x) + (p.y-k.y)*(p.y-prev.y);
+        if (ahead > 0 && Math.hypot(p.x-k.x,p.y-k.y) > 38) break;
+        path.i++;
+      }
+      if (path.i === path.pts.length || time > path.until) {
+        this.scPath = null;
+        this.scCooldown = 4;
+      }
+    }
     let tx, ty, turnAmt;
     if (this.scPath) {
-      const pt = this.scPath.pts[this.scPath.i];
+      const path = this.scPath;
+      const end = path.pts.at(-1);
+      const pt = Math.hypot(end.x-k.x,end.y-k.y)<105 && path.exit != null
+        ? t.samples[(path.exit+9)%N_SAMPLES]
+        : path.pts[Math.min(path.i + 2, path.pts.length - 1)];
       tx = pt.x; ty = pt.y;
-      if (Math.hypot(pt.x - k.x, pt.y - k.y) < 34) {
-        this.scPath.i++;
-        if (this.scPath.i >= this.scPath.pts.length) { this.scPath = null; this.scCooldown = 8; }
-      }
-      turnAmt = 0; // dirt chords are straight-ish; no corner braking
+      turnAmt = Math.abs(wrapAngle(Math.atan2(ty-k.y,tx-k.x)-k.heading))*.62;
     } else {
-      const look = 10 + Math.min(26, speed * 0.09) | 0;
+      const look = 7 + Math.min(16, speed * 0.058) | 0;
       const idx = (k.sampleIdx + look) % N_SAMPLES;
       const s = t.samples[idx];
-      const wander = this.lineOffset + Math.sin(time * 0.4 + this.offsetPhase) * 12;
+      const here = t.samples[k.sampleIdx];
+      let pass = 0;
+      let defend = false;
+      for (const rival of race?.karts || []) {
+        if (rival === k || rival.finished) continue;
+        const dx = rival.x-k.x, dy = rival.y-k.y;
+        const gap = dx*here.dx + dy*here.dy;
+        const side = dy*here.dx - dx*here.dy;
+        if(gap < -38 && gap > -145 && Math.abs(side)<28 && rival.speed>k.speed)defend=true;
+        if (gap > 0 && gap < 56+this.attack*36 && Math.abs(side)<26) {
+          const mySide=(k.y-here.y)*here.dx-(k.x-here.x)*here.dy;
+          pass = Math.abs(mySide+side)>10 ? -Math.sign(mySide+side)*34 : side > 0 ? -32 : 32;
+          break;
+        }
+      }
+      const bend = here.dx*s.dy - here.dy*s.dx;
+      if(!pass && defend && this.skill>=.93 && Math.abs(bend)>.08)pass=Math.sign(bend)*18;
+      this.passOffset += (pass-this.passOffset)*dt*4;
+      const wander = clamp(this.lineOffset*.72 + Math.sin(time*.4+this.offsetPhase)*6
+        + this.passOffset + bend*14,-32,32);
       tx = s.x - s.dy * wander;
       ty = s.y + s.dx * wander;
-      const far = t.samples[(k.sampleIdx + 34) % N_SAMPLES];
-      turnAmt = Math.abs(wrapAngle(Math.atan2(far.dy, far.dx) - Math.atan2(s.dy, s.dx)));
+      const far = t.samples[(idx + 12) % N_SAMPLES];
+      turnAmt = Math.max(Math.abs(bend)*.65, Math.abs(wrapAngle(Math.atan2(far.dy, far.dx) - Math.atan2(s.dy, s.dx))));
     }
     const desired = Math.atan2(ty - k.y, tx - k.x);
     const diff = wrapAngle(desired - k.heading);
     const steer = clamp(diff / 0.45, -1, 1);
 
     // corner speed control
-    const cornerLimit = (90 + 200 * Math.exp(-turnAmt * 2.6)) * this.skill;
+    const cornerLimit = (104 + 202 * Math.exp(-turnAmt * 1.85)) * this.skill *
+      (k.surface === SURF.ICE ? 0.8 : 1) + this.attack*8;
     let throttle = 1, brake = 0;
-    if (!this.scPath && speed > cornerLimit) { throttle = 0; brake = turnAmt > 0.5 ? 0.7 : 0; }
+    if (speed > cornerLimit) { throttle = 0; brake = turnAmt > 0.5 && !k.drift ? 0.7 : 0; }
     if (k.surface === SURF.GRASS) throttle = 1; // power through grass back to the road
 
     // drift on sustained corners (skilled drivers, decent speed, on asphalt)
@@ -104,14 +142,15 @@ export class AIController {
       this.driftT += dt;
       drift = true;
       // hold the slide while still steering into it; bail on straights/slow
-      if (this.driftT > 2.2 || speed < 90 || k.spinT > 0 ||
+      if (this.driftT > 1.3 || speed < 90 || k.spinT > 0 || k.drift?.level ||
+          (k.drift && k.drift.dir*steer < -.85) ||
           (this.driftT > 0.5 && Math.abs(steer) < 0.22 && turnAmt < 0.18)) {
         this.drifting = false;
         drift = false;
       }
     } else if (
       this.skill >= 0.9 && !this.scPath && k.surface === SURF.ROAD && !k.airborne &&
-      speed > 150 && turnAmt > 0.3 && turnAmt < 0.9 && Math.abs(steer) > 0.35
+      speed > 155 && turnAmt > 0.24 && turnAmt < 0.54 && Math.abs(steer) > 0.52
     ) {
       this.drifting = true;
       this.driftT = 0;

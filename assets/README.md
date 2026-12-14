@@ -1,7 +1,7 @@
 # Asset drop-in guide
 
-Everything is optional — the game generates procedural fallbacks for any
-missing file. Paths checked at boot (see `src/engine/assets.js` MANIFEST):
+Keep the bundled gt.png car atlas. Audio overrides are optional; the game
+synthesizes music and effects if these files are absent:
 
 | Path | Source (all CC0) |
 | --- | --- |

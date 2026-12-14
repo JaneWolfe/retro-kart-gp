@@ -24,6 +24,37 @@ export const RACERS = [
     uiColor: '#b08aff',
     stats: { speed: 1.03, grip: 0.85 },
   },
+  {
+    id: 'nova', name: 'NOVA', uiColor: '#69dfff',
+    colors: { body: '#1484ce', accent: '#9cffff', helmet: '#ffbe59' },
+    stats: { speed: 0.99, grip: 0.98 },
+  },
+  {
+    id: 'rose', name: 'ROSE', uiColor: '#ff78b5',
+    colors: { body: '#cd3175', accent: '#ffdec4', helmet: '#58e0da' },
+    stats: { speed: 0.96, grip: 1.06 },
+  },
+  {
+    id: 'dash', name: 'DASH', uiColor: '#a0ea52',
+    colors: { body: '#82c423', accent: '#20243e', helmet: '#faff9b' },
+    stats: { speed: 1.01, grip: 0.91 },
+  },
+  {
+    id: 'ember', name: 'EMBER', uiColor: '#ff944f',
+    colors: { body: '#f87926', accent: '#ffe379', helmet: '#363553' },
+    stats: { speed: 1.02, grip: 0.88 },
+  },
+];
+
+export const PAINTS = [
+  { name: 'STOCK' },
+  { name: 'TIDAL', body: '#12bce9', accent: '#ecff93' },
+  { name: 'FLARE', body: '#eb4065', accent: '#ffc650' },
+  { name: 'GOLD', body: '#ffba29', accent: '#fff5a8' },
+  { name: 'STEALTH', body: '#30334c', accent: '#70ffb7' },
+  { name: 'PEARL', body: '#ececf7', accent: '#ab58fc' },
+  { name: 'BRONZE', body: '#bf7044', accent: '#ffe099' },
+  { name: 'SILVER', body: '#abbacc', accent: '#f3fcff' },
 ];
 
 export const DEFAULT_LAPS = 3;
@@ -38,12 +69,22 @@ export const DIFFICULTY_TUNING = {
 };
 
 export const TRACKS = [
-  { id: 'sunset', name: 'SUNSET LOOP GP', locked: false },
-  { id: 'neon', name: 'NEON HARBOR', locked: true },
-  { id: 'powder', name: 'POWDER PASS', locked: true },
+  { id: 'sunset', name: 'SUNSET LOOP GP', sky: 'DUSK', weather: 'CLEAR', color: '#ffbe59' },
+  { id: 'neon', name: 'NEON HARBOR', sky: 'NIGHT', weather: 'RAIN', color: '#57ffea' },
+  { id: 'powder', name: 'POWDER PASS', sky: 'DAY', weather: 'SNOW', color: '#9cdaff' },
+  { id: 'coast', name: 'CORAL RIVIERA', sky: 'DAY', weather: 'CLEAR', color: '#f5526e',
+    turf:'#f5de9f', trim:0xf34662, portal:'CLIFF ROAD', hill:0x4daca4, peak:0x9edbcb, water:'#21bfda' },
+  { id: 'canyon', name: 'RED ROCK RUSH', sky: 'DUSK', weather: 'CLEAR', color: '#fa783d',
+    turf:'#eca969', trim:0xe77429, portal:'COPPER MINE', hill:0xc95031, peak:0xf59251, water:'#369ca2' },
+  { id: 'island', name: 'MANGO ATOLL', sky: 'DAY', weather: 'CLEAR', color: '#22c496',
+    turf:'#97d750', trim:0x00bd9b, portal:'LAVA TUBE', hill:0x237457, peak:0x437958, water:'#0ceacc' },
+  { id: 'castle', name: 'CROWN HEIGHTS', sky: 'NIGHT', weather: 'CLEAR', color: '#ffce53',
+    turf:'#477d65', trim:0xedb848, portal:'ROYAL VAULT', hill:0x5f6089, peak:0xcae5fd, water:'#426cc4' },
 ];
 
 export const MODES = {
-  gp: { name: 'GRAND PRIX', blurb: 'RACE 3 RIVALS WITH ITEMS' },
-  tt: { name: 'TIME TRIAL', blurb: 'SOLO. NO ITEMS. PURE LAPS.' },
+  cup: { name: 'GRAND PRIX', blurb: 'SEVEN RACES. ONE TROPHY.' },
+  gp: { name: 'SINGLE RACE', blurb: 'RACE 3 RIVALS WITH ITEMS' },
+  tt: { name: 'TIME TRIAL', blurb: 'SOLO. RACE YOUR BEST GHOST.' },
+  vs: { name: '2 PLAYER', blurb: 'SPLIT SCREEN + 2 CPU RIVALS' },
 };

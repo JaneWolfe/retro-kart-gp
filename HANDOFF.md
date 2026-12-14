@@ -1,4 +1,101 @@
-# HANDOFF — Retro Kart GP (2026-06-13: Phases A + B complete)
+# Retro Kart GP 3D: World Tour (AH)
+
+Run Play 3D.command. The 3D game in the root is World Tour. Its local saves
+use retro-kart-tour- keys. Play Phase X.command and Play GT.command open
+independent preserved versions under milestones/. Keep both snapshots intact.
+
+- The seven tracks share collision maps, sampled road profiles and AI.
+  track.js supplies camera clearance, shortcut geometry and scenery checks.
+- landscape.js and destinations.js add terrain, landmarks and motion.
+- FinishTape in src/game/replay.js records a rolling eight seconds at 30 Hz.
+  Results use the renderer without advancing the live race or scoring again.
+- See TEST_CHECKLIST.md for the AF checkpoint and AH browser suite.
+
+## Historical: Phase X local playtest
+
+Keep the game local and unlocked. The root is the WebGL 2 version. Do not
+edit milestones/gt-o in place. Its independent archive contains the source,
+assets and documentation from immediately before Phase P, including local
+work that was not in Git. See README.md for launch and recovery.
+
+- src/main.js runs the fixed 60 Hz simulation and draws the active scene.
+- src/game/track.js supplies both collision data and sampled road profiles.
+- src/game/race.js owns the per-driver chase cameras and split-screen state.
+- src/three/renderer.js consumes that state. world.js and road.js construct
+  the current circuit. geometry.js batches scenery and releases resources.
+  car.js builds vehicles, and interface.js draws the menus and HUD.
+- Three.js r187 and its licence are in vendor/three. No external service or
+  build is required. GT-only modules and the sprite baker remain historical.
+- Keep the retro-kart-3d- browser keys separate from GT. Changing ports
+  or browser profiles also changes which data is visible.
+
+## Historical notes: Phases E and F
+
+- This is a local build. Do not publish without a new request. All three
+  circuits, eight drivers and eight paints are available without progression.
+- The UI uses `cup` for Grand Prix and retains `gp` internally for Single
+  Race. `career.js` scores by driver ID and stores P1 statistics. The cup
+  itself is in memory. `island.js` draws actual course paths and the podium.
+- `game.loadTrack` builds one world at a time and keeps per-track ghost
+  books. `track.js` contains the course layouts, ice zones and bridge heights.
+  `scenery.js` projects the raised deck. `ambient.js` handles moving scenery,
+  weather and headlights. All music is procedural unless supplied locally.
+- The previous notes below are historical. See TEST_CHECKLIST.md for
+  current validation and outstanding real-hardware checks.
+
+## Previous handoff: Phase D local build
+
+## Phase D
+
+- `scenery.js` bakes world-aligned faces at boot. It projects walls by
+  column and horizontal spans by row, then clips sprites against a reusable
+  per-pixel depth buffer. Each split-screen view consumes that buffer before
+  the other view starts. The local kart always draws without a scenery mask.
+- `track.js` supplies building orientations, existing barrier paths and the
+  tunnel cross-sections. The extra treeline is decorative. Shadows and tunnel
+  light are baked into the visual texture, not the surface map.
+- `mode7.js` uses two filtered texture sizes in the distance. The camera
+  shear in `race.js` applies before the HUD. Engine reflections use two
+  delay taps on the shared engine voice, following its active driver.
+- Chrome checks: completed simulated races in GP, TT, and both 2P layouts.
+  Short live samples with one driver in the tunnel and another in the village
+  ran around 60 FPS here. This is not a guarantee for other hardware.
+- Remaining: manual steering/audio feel, particularly with two people.
+  Very close scenery can cut away during sharp turns to preserve sightlines.
+  Props and karts still use pixel sprites. No deployment was performed.
+  Next roadmap phase: additional tracks and a multi-race cup.
+
+---
+
+## Previous handoff: Phase C local build
+
+## Audit and Phase C
+
+- The previous two commits delivered Phases A and B. Only Sunset Loop is
+  playable. Neon Harbor and Powder Pass are locked. The historical notes
+  below describe earlier builds, not the current backlog.
+- Fixed false lap records after reversing across the line, slow acceleration
+  out of reverse, repeated oil hits through shields, dropped impact events,
+  AI stuck timers running before GO, debug items in solo mode, and camera
+  clipping. Signed circuit progress is separate from validated timed laps.
+- Time Trial: `ghost.js` records 30 Hz poses and an exact final tick. The
+  fastest lap (up to ten minutes) persists by track ID. Guest codes are
+  display-only, never used for physics or ranking. Copy/paste operates on
+  user clipboard events only. Storage failures leave a session-only record.
+- 2 Player: `vs` shares the world, items and map. `RaceScene.views` holds
+  per-player cameras, messages and tunnel state. A single half-size canvas
+  is reused for both views. Finished drivers coast under AI control and
+  can't collect items, hit other drivers or end the race early.
+- Browser checks used Chrome, simulated drivers, keyboard input and
+  synthetic clipboard events. See TEST_CHECKLIST.md for remaining checks.
+  No publication or deployment was performed for Phase C.
+- Next roadmap milestone: Phase D gate depth and tunnel visuals. The
+  billboard clipping near portals, estimated times for unfinished CPU
+  drivers and shared engine audio are still limitations.
+
+---
+
+## Previous handoff (2026-06-13: Phases A + B complete)
 
 ## NEW: Phase B — items v2 + smarter AI
 

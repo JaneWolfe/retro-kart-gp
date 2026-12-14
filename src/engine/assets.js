@@ -1,22 +1,9 @@
-// Optional downloaded assets (per the asset plan). Everything in the game
-// has a procedural fallback, so missing files are fine — we just report them.
-//
-// Asset plan sources (all CC0):
-//   Kenney Racing Pack / Racing Kit  -> kart & prop sprites
-//   Kenney Pixel UI Pack             -> UI panels
-//   Kenney Fonts                     -> display font
-//   Kenney Interface Sounds          -> menu sfx
-//   OpenGameArt "Theme Song [8-bit]" -> title music
-//   OpenGameArt "A Bag of Chips"     -> race music
-//   CC0 Retro Music                  -> extra tracks (future)
-
 export const MANIFEST = [
+  { key: 'gt', type: 'image', src: 'assets/gt.png' },
   { key: 'music_title', type: 'audio', src: 'assets/audio/music/theme_song_8bit.ogg' },
   { key: 'music_race', type: 'audio', src: 'assets/audio/music/a_bag_of_chips.ogg' },
   { key: 'sfx_move', type: 'audio', src: 'assets/audio/ui/click_001.ogg' },
   { key: 'sfx_select', type: 'audio', src: 'assets/audio/ui/confirmation_001.ogg' },
-  { key: 'karts', type: 'image', src: 'assets/images/karts/karts_sheet.png' },
-  { key: 'ui_panel', type: 'image', src: 'assets/images/ui/panel_pixel.png' },
 ];
 
 export const assets = {

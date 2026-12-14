@@ -1,8 +1,4 @@
-// Procedural sprite baking: karts (16 pseudo-3D view angles), item boxes,
-// trees, arrow signs. Drawn at 4x then nearest-downscaled for a chunky
-// pixel-art look. If a Kenney sprite sheet is present in /assets it could
-// replace these (hookup planned, see HANDOFF).
-
+import { assets } from '../engine/assets.js';
 import { TAU } from '../engine/math.js';
 import { drawText } from '../engine/font.js';
 
@@ -17,95 +13,35 @@ function downscale(big, w, h) {
   return c;
 }
 
-// Draw one kart viewed from angle phi (0 = seen from behind, facing away).
-function drawKartView(g, cx, baseY, phi, colors, scale) {
-  const cosP = Math.cos(phi), sinP = Math.sin(phi);
-  const tilt = 0.5;
-  // body coords: fx = forward, sy = right, hz = height
-  const proj = (fx, sy, hz) => {
-    const depth = fx * cosP - sy * sinP;
-    const lateral = fx * sinP + sy * cosP;
-    return { x: cx + lateral * scale, y: baseY - depth * tilt * scale - hz * scale, d: depth };
-  };
-  const parts = [];
-  // wheels
-  for (const [fx, sy] of [[7, -6.5], [7, 6.5], [-7, -7], [-7, 7]]) {
-    const p = proj(fx, sy, 0);
-    parts.push({
-      d: p.d, draw: () => {
-        g.fillStyle = '#1a1a20';
-        g.beginPath();
-        g.ellipse(p.x, p.y, 3.4 * scale, 2.9 * scale, 0, 0, TAU);
-        g.fill();
-        g.fillStyle = '#4a4a52';
-        g.beginPath();
-        g.ellipse(p.x, p.y - 0.8 * scale, 1.5 * scale, 1.2 * scale, 0, 0, TAU);
-        g.fill();
-      },
-    });
-  }
-  // chassis (quad from projected corners)
-  const corners = [[9, -4.5], [9, 4.5], [-8, 5.5], [-8, -5.5]].map(([fx, sy]) => proj(fx, sy, 2));
-  parts.push({
-    d: 0.5, draw: () => {
-      g.fillStyle = colors.body;
-      g.beginPath();
-      g.moveTo(corners[0].x, corners[0].y);
-      for (let i = 1; i < 4; i++) g.lineTo(corners[i].x, corners[i].y);
-      g.closePath();
-      g.fill();
-      g.strokeStyle = '#101018';
-      g.lineWidth = scale * 0.7;
-      g.stroke();
-      // nose stripe
-      const n1 = proj(9, 0, 2.5), n2 = proj(3, 0, 2.5);
-      g.strokeStyle = colors.accent;
-      g.lineWidth = 2 * scale;
-      g.beginPath(); g.moveTo(n1.x, n1.y); g.lineTo(n2.x, n2.y); g.stroke();
-    },
-  });
-  // rear wing
-  const w1 = proj(-8.5, -5, 5), w2 = proj(-8.5, 5, 5);
-  parts.push({
-    d: w1.d, draw: () => {
-      g.strokeStyle = colors.accent;
-      g.lineWidth = 2.2 * scale;
-      g.beginPath(); g.moveTo(w1.x, w1.y); g.lineTo(w2.x, w2.y); g.stroke();
-    },
-  });
-  // driver helmet
-  const hp = proj(-1.5, 0, 6);
-  parts.push({
-    d: hp.d * 0.9, draw: () => {
-      g.fillStyle = colors.helmet;
-      g.beginPath(); g.arc(hp.x, hp.y, 3 * scale, 0, TAU); g.fill();
-      g.strokeStyle = '#101018'; g.lineWidth = scale * 0.6; g.stroke();
-      // visor faces the kart's forward direction
-      if (cosP < -0.2) {
-        const vp = proj(0.5, 0, 6.2);
-        g.fillStyle = '#202838';
-        g.beginPath(); g.ellipse(vp.x, vp.y, 1.8 * scale, 1.2 * scale, 0, 0, TAU); g.fill();
-      }
-    },
-  });
-  parts.sort((a, b) => b.d - a.d); // larger depth = farther from viewer, draw first
-  for (const p of parts) p.draw();
-}
-
-export const KART_FW = 30;
-export const KART_FH = 26;
-export const KART_FRAMES = 16;
+export const KART_FW = 96;
+export const KART_FH = 52;
+export const KART_FRAMES = 40;
 
 export function makeKartSheet(colors) {
-  const big = document.createElement('canvas');
-  big.width = KART_FW * SS * KART_FRAMES;
-  big.height = KART_FH * SS;
-  const g = big.getContext('2d');
-  for (let i = 0; i < KART_FRAMES; i++) {
-    const phi = (i / KART_FRAMES) * TAU;
-    drawKartView(g, (i + 0.5) * KART_FW * SS, KART_FH * SS - 7 * SS, phi, colors, SS * 0.95);
+  const sheet = document.createElement('canvas');
+  sheet.width = KART_FW * KART_FRAMES;
+  sheet.height = KART_FH * 2;
+  const ctx = sheet.getContext('2d');
+  const atlas = assets.images.get('gt');
+  if (!atlas) throw new Error('Missing local GT atlas');
+  ctx.drawImage(atlas, 0, 0);
+  const pixels = ctx.getImageData(0, 0, sheet.width, KART_FH);
+  const d = pixels.data;
+  const paint = [0, colors.body, colors.accent, '#ff2824'].map(c => c && parseInt(c.slice(1), 16));
+  const lamps = [];
+  for (let i = 0; i < d.length; i += 4) {
+    const channel = 255 - d[i];
+    if (channel < 1 || channel > 3 || d[i+1]) continue;
+    if (channel === 3) lamps.push(i);
+    const shade = channel === 3 ? .76 : d[i+2] / 200;
+    for (let j = 0; j < 3; j++) {
+      d[i+j] = ((paint[channel] >> (16-j*8)) & 255) * shade + Math.max(0, shade-.92)*165;
+    }
   }
-  return downscale(big, KART_FW * KART_FRAMES, KART_FH);
+  ctx.putImageData(pixels,0,0);
+  for (const i of lamps) d.set([255,95,54],i);
+  ctx.putImageData(pixels,0,KART_FH);
+  return sheet;
 }
 
 export function makeItemBox() {
@@ -134,18 +70,18 @@ export function makeItemBox() {
   return small;
 }
 
-export function makeTree(rng) {
+export function makeTree(rng, snow = false) {
   const w = 26, h = 42;
   const big = document.createElement('canvas');
   big.width = w * SS; big.height = h * SS;
   const g = big.getContext('2d');
   const cx = (w * SS) / 2;
   g.fillStyle = '#6b4226';
-  g.fillRect(cx - 2 * SS, (h - 8) * SS, 4 * SS, 8 * SS);
-  const greens = ['#1d6e35', '#27843f', '#33994a'];
+  g.fillRect(cx - 2 * SS, (h - 16) * SS, 4 * SS, 16 * SS);
+  const greens = snow ? ['#edffff', '#b9e1f9', '#3b7281'] : ['#1d6e35', '#27843f', '#33994a'];
   let top = 2 * SS;
   for (let i = 0; i < 3; i++) {
-    const half = (11 - i * 2.6) * SS * (0.9 + rng() * 0.2);
+    const half = (6 + i * 2.6) * SS * (0.9 + rng() * 0.2);
     const bh = 13 * SS;
     g.fillStyle = greens[i];
     g.beginPath();
@@ -153,6 +89,12 @@ export function makeTree(rng) {
     g.lineTo(cx - half, top + bh);
     g.lineTo(cx + half, top + bh);
     g.closePath();
+    g.fill();
+    g.fillStyle = snow ? '#6c96b9' : '#143f38';
+    g.beginPath();
+    g.moveTo(cx,top);
+    g.lineTo(cx+half,top+bh);
+    g.lineTo(cx+SS,top+bh-SS);
     g.fill();
     top += 8 * SS;
   }
@@ -184,7 +126,7 @@ export function makeSign(dir) { // dir: -1 chevron points left, 1 right
   return downscale(big, w, h);
 }
 
-const HOUSE_PALETTES = [
+export const HOUSE_PALETTES = [
   { wall: '#d8c8a8', roof: '#a04038', trim: '#7a5c3a' },
   { wall: '#b8c8d8', roof: '#3a5a8a', trim: '#5a6a7a' },
   { wall: '#d8b890', roof: '#6a8a4a', trim: '#8a6a4a' },
@@ -272,29 +214,25 @@ export function makeGrandstand() {
   return downscale(big, w, h);
 }
 
-export function makeBanner() {
+export function makeBanner(name = 'SUNSET GP') {
   // drawn at 1x — mostly rectangles and text, supersampling would blur it
-  const w = 150, h = 46;
+  const w = 150, h = 28;
   const c = document.createElement('canvas');
   c.width = w; c.height = h;
   const g = c.getContext('2d');
-  // posts
-  g.fillStyle = '#3c3c48';
-  g.fillRect(2, 8, 5, h - 8);
-  g.fillRect(w - 7, 8, 5, h - 8);
   // board
   g.fillStyle = '#1c4a8a';
-  g.fillRect(0, 4, w, 18);
+  g.fillRect(0, 4, w, 24);
   g.strokeStyle = '#101820';
-  g.strokeRect(0.5, 4.5, w - 1, 17);
+  g.strokeRect(0.5, 4.5, w - 1, 23);
   // checker trim
   for (let cx = 0; cx < w; cx += 5) {
     g.fillStyle = (cx / 5) % 2 ? '#f0f0ee' : '#1c1c20';
     g.fillRect(cx, 4, 5, 3);
     g.fillStyle = (cx / 5) % 2 ? '#1c1c20' : '#f0f0ee';
-    g.fillRect(cx, 19, 5, 3);
+    g.fillRect(cx, 25, 5, 3);
   }
-  drawText(g, 'SUNSET GP', w / 2, 9, { align: 'center', color: '#ffd83d', shadow: '#0a1020' });
+  drawText(g, name, w / 2, 9, { align: 'center', scale: 2, color: '#ffd83d', shadow: '#0a1020' });
   // little flags on the posts
   g.fillStyle = '#ff6a5e';
   g.beginPath(); g.moveTo(4, 0); g.lineTo(14, 3); g.lineTo(4, 6); g.fill();
@@ -303,38 +241,35 @@ export function makeBanner() {
   return c;
 }
 
-export function makeTunnelPortal() {
-  const w = 120, h = 64;
-  const big = document.createElement('canvas');
-  big.width = w * SS; big.height = h * SS;
-  const g = big.getContext('2d');
-  const cx = (w / 2) * SS;
-  // rocky face
-  g.fillStyle = '#564c62';
-  g.beginPath();
-  g.moveTo(0, h * SS);
-  g.quadraticCurveTo(0, 6 * SS, cx, 2 * SS);
-  g.quadraticCurveTo(w * SS, 6 * SS, w * SS, h * SS);
-  g.closePath();
-  g.fill();
-  let seed = 777;
-  const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
-  for (let i = 0; i < 90; i++) {
-    g.fillStyle = rnd() < 0.5 ? '#4a4254' : '#675c74';
-    g.fillRect((rnd() * w) * SS, (4 + rnd() * (h - 8)) * SS, 3 * SS, 3 * SS);
+export function makeTunnelPortal(name = 'RIDGE PASS') {
+  const c = document.createElement('canvas');
+  c.width = 192;
+  c.height = 120;
+  const g = c.getContext('2d');
+  // A transparent 136 x 88 opening, aligned with the tube's inner edges.
+  g.fillStyle = '#302c46';
+  g.fillRect(0, 0, 192, 120);
+  for (let row = 0; row < 15; row++) {
+    for (let col = -1; col < 12; col++) {
+      g.fillStyle = ['#68627c', '#706b83', '#78728a'][(row * 7 + col * 5 + 6) % 3];
+      g.fillRect(col * 16 + (row % 2) * 8, row * 8, 15, 7);
+    }
   }
-  // stone arch ring
-  g.strokeStyle = '#8a8296';
-  g.lineWidth = 5 * SS;
-  g.beginPath();
-  g.arc(cx, h * SS, 34 * SS, Math.PI, 0);
-  g.stroke();
-  // the opening
-  g.fillStyle = '#0c0a14';
-  g.beginPath();
-  g.arc(cx, h * SS, 31 * SS, Math.PI, 0);
-  g.fill();
-  return downscale(big, w, h);
+  g.fillStyle = '#bcb6bd';
+  g.fillRect(0, 0, 192, 4);
+  g.fillRect(20, 24, 152, 96);
+  g.fillStyle = '#282539';
+  g.fillRect(24, 28, 144, 92);
+  g.fillRect(50, 6, 92, 16);
+  drawText(g, name, 96, 9, { align: 'center', scale: 2, color: '#ffda80' });
+  for (const x of [11, 177]) {
+    for (let y = 42; y < 120; y += 12) {
+      g.fillStyle = '#ffbd4d';
+      g.fillRect(x - 4, y, 10, 5);
+    }
+  }
+  g.clearRect(28, 32, 136, 88);
+  return c;
 }
 
 export function makeBalloons() {
@@ -464,6 +399,7 @@ export function buildSprites(racers, rng) {
     karts,
     itemBox: makeItemBox(),
     trees: [makeTree(rng), makeTree(rng), makeTree(rng)],
+    pines: [makeTree(rng, true), makeTree(rng, true), makeTree(rng, true)],
     signL: makeSign(-1),
     signR: makeSign(1),
     houses: [makeHouse(0), makeHouse(1), makeHouse(2)],

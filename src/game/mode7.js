@@ -1,11 +1,11 @@
-// Mode-7 style floor renderer: per-scanline affine sampling of the 2048x2048
+// Mode-7 style floor renderer: per-scanline affine sampling of the 4096x4096
 // ground texture into an ImageData buffer. The texture wraps, so driving off
 // the map shows tiled grass.
 
 export const CAMERA_MODES = [
   { name: 'NEAR', back: 130, height: 38 },
   { name: 'FAR', back: 165, height: 52 },
-  { name: 'HIGH', back: 200, height: 110 },
+  { name: 'HIGH', back: 200, height: 70 },
 ];
 
 export class Mode7 {
@@ -19,6 +19,17 @@ export class Mode7 {
     this.tex = new Uint32Array(
       g.getImageData(0, 0, size, size).data.buffer
     );
+    // Two small filtered copies soften far-road aliasing without filtering
+    // nearby asphalt or allocating a full mip chain for the 4096px track.
+    this.levels = [this.tex];
+    for (const factor of [4, 16]) {
+      const c = document.createElement('canvas');
+      c.width = c.height = size / factor;
+      const ctx = c.getContext('2d');
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(textureCanvas, 0, 0, c.width, c.height);
+      this.levels.push(new Uint32Array(ctx.getImageData(0, 0, c.width, c.height).data.buffer));
+    }
     this.w = 0;
   }
 
@@ -30,26 +41,31 @@ export class Mode7 {
     this.floorH = h - this.horizonY;
     this.img = new ImageData(w, this.floorH);
     this.buf = new Uint32Array(this.img.data.buffer);
-    this.focal = (w / 2) / Math.tan((60 * Math.PI / 180) / 2);
+    // Bound vertical framing for stacked and side-by-side split screens.
+    this.focal = Math.min(h * 1.54, Math.max(h * 0.9, w * Math.sqrt(3) / 2));
     // distance fog, rebuilt per size
     this._fog = null;
   }
 
   // cam: {x, y, angle, height}
   render(ctx, cam) {
-    const { w, floorH, focal, buf, tex, texMask, texShift } = this;
+    const { w, floorH, focal, buf, texMask, texShift } = this;
     const cosA = Math.cos(cam.angle), sinA = Math.sin(cam.angle);
     const halfW = w / 2;
     let o = 0;
     for (let sy = 0; sy < floorH; sy++) {
-      const d = (cam.height * focal) / (sy + 1);
-      const step = d / focal;
+      const d = (cam.height * focal) / (sy + 0.5);
+      const level = d > 950 ? 2 : d > 400 ? 1 : 0;
+      const tex = this.levels[level];
+      const shift = texShift - 2 * level, mask = texMask >> (2 * level);
+      const scale = 1 / (1 << (level * 2));
+      const step = d / focal * scale;
       const stepX = -sinA * step;
       const stepY = cosA * step;
-      let wx = cam.x + cosA * d - stepX * halfW;
-      let wy = cam.y + sinA * d - stepY * halfW;
+      let wx = (cam.x + cosA * d) * scale - stepX * (halfW - 0.5);
+      let wy = (cam.y + sinA * d) * scale - stepY * (halfW - 0.5);
       for (let sx = 0; sx < w; sx++) {
-        buf[o++] = tex[((wy & texMask) << texShift) | (wx & texMask)];
+        buf[o++] = tex[((wy & mask) << shift) | (wx & mask)];
         wx += stepX;
         wy += stepY;
       }
@@ -58,7 +74,8 @@ export class Mode7 {
     // distance fog: darken toward the horizon
     if (!this._fog) {
       const fog = ctx.createLinearGradient(0, this.horizonY, 0, this.horizonY + floorH * 0.45);
-      fog.addColorStop(0, 'rgba(30,16,48,0.55)');
+      fog.addColorStop(0, 'rgba(48,26,64,1)');
+      fog.addColorStop(0.18, 'rgba(70,35,66,0.44)');
       fog.addColorStop(1, 'rgba(30,16,48,0)');
       this._fog = fog;
     }
@@ -75,7 +92,7 @@ export class Mode7 {
     const lateral = -dx * sinA + dy * cosA;
     return {
       x: this.w / 2 + (lateral * this.focal) / depth,
-      y: this.horizonY + (cam.height * this.focal) / depth,
+      y: this.horizonY + ((cam.height - (this.elevationAt?.(wx, wy) || 0)) * this.focal) / depth,
       scale: this.focal / depth,
       depth,
     };
@@ -83,29 +100,34 @@ export class Mode7 {
 }
 
 // Pre-rendered wrapping sky panorama (sunset gradient, sun, hills, clouds).
-export function buildSkyPanorama(w, skyH, rng) {
+export function buildSkyPanorama(w, skyH, rng, sky = 'DUSK', id = 'sunset') {
   const panW = w * 6; // 60° hfov -> panorama is 6 screens wide
   const c = document.createElement('canvas');
   c.width = panW;
   c.height = skyH;
   const g = c.getContext('2d');
   const grad = g.createLinearGradient(0, 0, 0, skyH);
-  grad.addColorStop(0, '#1a1040');
-  grad.addColorStop(0.45, '#5a2a6e');
-  grad.addColorStop(0.8, '#c2566e');
-  grad.addColorStop(1, '#f0925a');
+  const night = sky === 'NIGHT', day = sky === 'DAY';
+  const colors = night ? ['#040a22','#111740','#393376','#cf4da0']
+    : day ? ['#136fb1','#5ab8ef','#a1e2fc','#ffefe1']
+    : ['#1a1040','#5a2a6e','#c2566e','#f0925a'];
+  [0,0.45,0.8,1].forEach((stop,i) => grad.addColorStop(stop,colors[i]));
   g.fillStyle = grad;
   g.fillRect(0, 0, panW, skyH);
   // sun
-  const sunX = panW * 0.25, sunY = skyH * 0.72;
+  const sunX = panW * 0.25, sunY = skyH * (night || day ? 0.32 : 0.72);
+  if (night) {
+    g.fillStyle = '#c3ddff';
+    for (let i=0; i<350; i++) g.fillRect(rng()*panW|0,rng()*skyH*0.7|0,1,1);
+  }
   for (let r = 26; r >= 12; r -= 7) {
-    g.fillStyle = r > 12 ? 'rgba(255,200,120,0.18)' : '#ffd27a';
+    g.fillStyle = r > 12 ? 'rgba(255,226,180,0.16)' : night ? '#bcf2ff' : '#ffdc88';
     g.beginPath();
     g.arc(sunX, sunY, r, 0, Math.PI * 2);
     g.fill();
   }
   // clouds
-  g.fillStyle = 'rgba(255,170,170,0.5)';
+  g.fillStyle = night ? '#413865' : day ? '#eefaff' : 'rgba(255,170,170,0.5)';
   for (let i = 0; i < 10; i++) {
     const cx = rng() * panW, cy = skyH * (0.2 + rng() * 0.4);
     const cw = 30 + rng() * 50;
@@ -125,21 +147,42 @@ export function buildSkyPanorama(w, skyH, rng) {
     g.closePath();
     g.fill();
   };
-  hills(skyH * 0.78, 11, 5, '#3a2050');
-  hills(skyH * 0.9, 8, 4, '#2a1840');
+  hills(skyH * 0.78, 11, 5, day ? '#799fca' : '#3a2050');
+  if (id === 'powder') {
+    for (let x = 0; x < panW + 50; x += 68) {
+      const y = 12 + Math.floor(rng() * 30);
+      for (let j=y;j<skyH;j++) {
+        g.fillStyle = j < y+19 ? '#e8f8ff' : '#6689ac';
+        g.fillRect(x-(j-y),j,j-y+1,1);
+        g.fillStyle = j < y+13 ? '#aecbe3' : '#415a82';
+        g.fillRect(x,j,j-y,1);
+      }
+    }
+  } else if (id === 'neon') {
+    for (let x=0;x<panW;x+=14) {
+      const y = 28 + Math.floor(rng() * 46);
+      g.fillStyle = '#131b39'; g.fillRect(x,y,14,skyH-y);
+      g.fillStyle = x%3 ? '#59c7f1' : '#ff7ab7';
+      for (let j=y+4;j<skyH;j+=4) if(rng()<0.7) g.fillRect(x+3,j,7,1);
+    }
+  }
+  hills(skyH * 0.9, 8, 4, day ? '#47688b' : '#2a1840');
   // haze line at the horizon
   g.fillStyle = 'rgba(255,180,130,0.35)';
   g.fillRect(0, skyH - 2, panW, 2);
   return c;
 }
 
-export function drawSky(ctx, panorama, angle, w) {
+export function drawSky(ctx, panorama, angle, w, height = panorama.height, focal = w * Math.sqrt(3) / 2) {
   const panW = panorama.width;
-  const frac = angle / (Math.PI * 2);
-  let off = Math.round(((frac * panW) % panW + panW) % panW);
-  ctx.drawImage(panorama, off, 0, Math.min(panW - off, w), panorama.height, 0, 0, Math.min(panW - off, w), panorama.height);
-  if (panW - off < w) {
-    const rem = w - (panW - off);
-    ctx.drawImage(panorama, 0, 0, rem, panorama.height, panW - off, 0, rem, panorama.height);
+  // Anchor the sky to the view direction across both split-screen FOVs.
+  const span = Math.round(panW * Math.atan(w / (2 * focal)) / Math.PI);
+  const center = (angle / (Math.PI * 2) + 1 / 12) * panW;
+  const off = ((Math.round(center - span / 2) % panW) + panW) % panW;
+  const first = Math.min(panW - off, span);
+  const width = Math.round(w * first / span);
+  ctx.drawImage(panorama, off, 0, first, panorama.height, 0, 0, width, height);
+  if (first < span) {
+    ctx.drawImage(panorama, 0, 0, span - first, panorama.height, width, 0, w - width, height);
   }
 }
