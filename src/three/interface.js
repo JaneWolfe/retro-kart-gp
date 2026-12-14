@@ -111,7 +111,7 @@ export class Interface {
     if(s.replay){
       const tape=s.replay;
       this.slab(14,16,Math.min(174,W-150),42);
-      this.text(tape.full?'RACE REPLAY':'FINISH REPLAY',26,38,17,yellow,'left',Math.min(150,W-180));
+      this.text(tape.highlight?'HIGHLIGHTS':tape.full?'RACE REPLAY':'FINISH REPLAY',26,38,17,yellow,'left',Math.min(150,W-180));
       this.slab(W/2-108,H-104,216,32);
       this.text(formatTime(tape.elapsed)+' / '+formatTime(tape.duration),W/2,H-88,16,aqua,'center',195);
       this.button(tape.paused?'PLAY':'PAUSE',W/2-55,H-66,110,41,()=>action('pause'),true);
@@ -202,7 +202,7 @@ export class Interface {
       MENU_ITEMS.forEach((l,i)=>this.button(l,start+(i===0?10:0),(tall?-136:-81)+i*68,345,57,()=>choose(i),s.sel===i));
     }else if(s instanceof ModeSelectScene){
       heading('RACE MODE');
-      s.modes.forEach((id,i)=>this.button(MODES[id].name,start,-149+i*70,380,60,()=>choose(i),s.sel===i));
+      s.modes.forEach((id,i)=>this.button(MODES[id].name,start,-157+i*45,380,40,()=>choose(i),s.sel===i));
     }else if(s instanceof SelectScene){
       const r=RACERS[s.sel],paint=game.prefs.paint[r.id]||0;
       if(s.tuning){
@@ -235,25 +235,36 @@ export class Interface {
     }else if(s instanceof CupSelectScene){
       heading(s.building?'CUSTOM CUP':'GRAND PRIX');
       if(s.building){
+        const page=s.customPage??Math.min(1,Math.floor(s.sel/10));
+        for(const d of [-1,1])this.button(d<0?'PREVIOUS':'NEXT',d<0?start:7,-162,182,32,()=>{
+          s.customPage=1-page;s.sel=s.customPage*10;
+        });
         TRACKS.forEach((tr,i)=>{
+          if(Math.floor(i/10)!==page)return;
           const slot=s.order.indexOf(i);
-          this.button(tr.name,start,-165+i*26,380,24,()=>choose(i),s.sel===i,slot<0?'+':'#'+(slot+1));
+          this.button(tr.name,start,-123+(i%10)*32,380,29,()=>choose(i),s.sel===i,slot<0?'+':'#'+(slot+1));
         });
         this.button('START CUP',start,205,380,49,()=>choose(TRACKS.length),s.sel===TRACKS.length,s.order.length+' ROUNDS');
       }else{
-        CUPS.forEach(({name,order},i)=>this.button(name,start,-153+i*55,380,49,()=>choose(i),s.sel===i,order?order.length+' RACES':'BUILD'));
+        CUPS.forEach(({name,order},i)=>this.button(name,start,-158+i*51,380,45,()=>choose(i),s.sel===i,order?order.length+' RACES':'BUILD'));
         txt(game.prefs.engine+'cc    /    '+(game.prefs.mirror?'MIRROR':'STANDARD'),220,20,aqua);
       }
     }else if(s instanceof TrackSelectScene || s.page==='map'){
       const cup=s.page==='map',tr=cup?game.cup.next:TRACKS[s.sel];
       heading(cup?'ROUND '+(game.cup.round+1)+' / '+game.cup.order.length:'CIRCUIT '+(s.sel+1)+' / '+TRACKS.length);
-      this.map(tr.id,0,-48,210);
+      this.map(tr.id,0,tr.adventure?-66:-48,tr.adventure?173:210);
       if(cup)txt(tr.name,96,30,yellow);
       else pair(tr.name,69,'left','right');
+      if(tr.adventure && s.t%12<7){
+        const name=tr.forks[Math.floor(s.t/12)%tr.forks.length][2];
+        this.slab(-181,31,362,27);
+        txt(name+(game.career.stats.crests?.includes(name)?'   /   FOUND':''),45,16,yellow);
+      }
       if(s.mode==='tt'){
         const book=game.bookFor(tr.id);
         this.button('GHOST',start,140,380,42,()=>action('ghost'),false,book.mode);
-      }else if(s.mode==='practice')txt(game.prefs.engine+'cc   /   UNLIMITED LAPS',160,18,aqua);
+      }else if(MODES[s.mode]?.challenge)txt(MODES[s.mode].blurb,160,18,aqua);
+      else if(s.mode==='practice')txt(game.prefs.engine+'cc   /   UNLIMITED LAPS',160,18,aqua);
       else txt(game.prefs.engine+'cc   /   '+(game.prefs.mirror?'MIRROR   /   ':'')+game.prefs.laps+' LAP'+(game.prefs.laps===1?'':'S')+'    /    '+game.prefs.difficulty,160,18,aqua);
       go(s.mode==='practice'?'DRIVE':'START RACE',194);
     }else if(s instanceof OptionsScene){
@@ -274,13 +285,14 @@ export class Interface {
       const stats=game.career.stats;
       txt('CAREER   /   '+game.prefs.engine+'cc'+(game.prefs.mirror?' MIRROR':''),-262,34,yellow);
       txt(stats.races+' races      '+stats.wins+' wins      '+stats.laps+' laps      '+stats.cups+' cups',-213);
-      txt(stats.medals[0]+' gold     '+stats.medals[1]+' silver     '+stats.medals[2]+' bronze',-175,21,aqua);
+      txt(stats.medals[0]+' gold    '+stats.medals[1]+' silver    '+stats.medals[2]+' bronze    /    '+(stats.crests?.length||0)+' of 13 crests',-175,20,aqua);
       ['CIRCUIT','RACE','TRIAL'].forEach((v,i)=>this.text(v,[-270,-10,144][i],-131,18,yellow));
       TRACKS.forEach((tr,i)=>{
-        this.text(tr.name,-270,-107+i*19,16,'white','left',238);
-        ['-race','-tt'].forEach((k,j)=>this.text(formatTime(stats.records[game.recordKey(tr.id)+k]?.time),j?144:-10,-107+i*19,16));
+        const found=tr.forks?.filter(([, ,key])=>stats.crests?.includes(key)).length;
+        this.text(tr.name+(tr.adventure?'   '+found+'/'+tr.forks.length:''),-270,-109+i*16.7,15,'white','left',238);
+        ['-race','-tt'].forEach((k,j)=>this.text(formatTime(stats.records[game.recordKey(tr.id)+k]?.time),j?144:-10,-109+i*16.7,15));
       });
-      ACHIEVEMENTS.forEach((name,i)=>this.text(name,-193+193*(i%3),175+42*Math.floor(i/3),17,
+      ACHIEVEMENTS.forEach((name,i)=>this.text(name,-193+193*(i%3),235+26*Math.floor(i/3),17,
         stats.awards.includes(name)?yellow:'#99a6be','center',170,true));
     }else if(s.page==='podium'){
       if(!game.prefs.reducedMotion)for(let j=0;j<75;j++){
@@ -292,8 +304,8 @@ export class Interface {
       go('MAIN MENU',165);this.button('NEW CUP',start,226,380,44,()=>action('recover'));
     }else{
       const drivers=s.standings||game.cup.rows;
-      txt(s.standings?'RACE RESULTS':'CUP STANDINGS',-247,41,yellow);
-      txt(game.track.name,-191,21,aqua);
+      txt(s.challenge?MODES[s.mode].name:s.standings?'RACE RESULTS':'CUP STANDINGS',-247,41,yellow);
+      txt(s.challenge?s.challenge.label:game.track.name,-191,21,aqua);
       drivers.forEach((d,i)=>{
         c.save();
         if(!game.prefs.reducedMotion){
@@ -305,7 +317,7 @@ export class Interface {
         this.slab(-270,y,540,35,d.isPlayer?'#204c78':panel);
         this.text(place[i],-243,y+18,21,yellow,'left',76,true);
         this.text(d.racer.name+(d.playerNo?'   P'+d.playerNo:''),-156,y+18,19);
-        const time=(d.estimated?'EST  ':'')+formatTime(d.time);
+        const time=s.challenge?(d.out?'OUT':s.challenge.failed&&d.isPlayer?'DNF':s.mode==='knockout'?('P'+(i+1)):formatTime(d.time)):(d.estimated?'EST  ':'')+formatTime(d.time);
         this.text(s.standings?time:'+'+d.gain+'    '+d.points+' PTS',243,y+18,18,aqua,'right');
         c.restore();
       });
@@ -314,7 +326,13 @@ export class Interface {
         d.lapTimes.forEach((t,i)=>txt('LAP '+(i+1)+'      '+formatTime(t),-63+i*28,19));
         txt((d.newBest?'NEW BEST   ':'BEST   ')+formatTime(d.bestLap),91,22,yellow);
       }
-      if(s.standings)this.button('REMATCH',start,143,380,48,()=>action('recover'));
+      if(s.challenge && drivers.length===1){
+        txt(game.track.name,-69,27,aqua);
+        txt(s.challenge.newBest?'PERSONAL BEST':s.challenge.failed?'TRY AGAIN':'CHALLENGE COMPLETE',-18,25,yellow);
+        if(s.mode==='stunt')txt('BEST    '+s.challenge.best+' PTS',24,21);
+      }
+      if(s.fullTape?.moments?.length)this.button('HIGHLIGHTS',s.standings?8:start,143,s.standings?182:380,48,()=>action('photo'),false,'H');
+      if(s.standings)this.button('REMATCH',start,143,s.fullTape?.moments?.length?182:380,48,()=>action('recover'));
       if(s.tape?.duration)this.button('FINISH REPLAY',-119,274,187,38,()=>action('replay'));
       if(s.fullTape?.duration)this.button('FULL REPLAY',79,274,188,38,()=>action('fullReplay'));
       go();
@@ -338,7 +356,10 @@ export class Interface {
     c.lineWidth=size*.038;c.strokeStyle='#fff';c.stroke();
     if(track.skyway){
       c.beginPath();
-      track.cut.points.forEach(p=>c.lineTo(px(p.x),py(p.y)));
+      for(const sc of track.shortcuts){
+        c.moveTo(px(sc.points[0].x),py(sc.points[0].y));
+        sc.points.forEach(p=>c.lineTo(px(p.x),py(p.y)));
+      }
       c.lineWidth=size*.025;c.strokeStyle=yellow;c.stroke();
       for(const tube of track.tunnels){
         c.beginPath();c.moveTo(px(tube.x),py(tube.y));c.lineTo(px(tube.x+tube.dir*tube.length),py(tube.y));
@@ -346,6 +367,7 @@ export class Interface {
       }
     }
     for(const k of karts){
+      if(k.out)continue;
       c.beginPath();c.arc(px(k.x),py(k.y),k.isPlayer?6:4,0,7);
       c.fillStyle=k.racer.uiColor;c.fill();c.strokeStyle=ink;c.lineWidth=1.5;c.stroke();
     }
@@ -359,6 +381,14 @@ export class Interface {
       c.fillStyle=ink;
       c.fillRect(0,0,w,20);c.fillRect(0,h-20,w,20);
       this.text(s.game.prefs.engine+'cc    /    '+(s.track.mirror?'MIRROR    /    ':'')+s.game.sky,26,46,17,'white','left',w-52,true);
+      if(!s.split && s.karts.length>1 && h>470){
+        s.karts.forEach((o,i)=>{
+          const y=65+i*30;
+          this.slab(21,y,172,27,panel);
+          this.slab(21,y,8,27,o.racer.uiColor);
+          this.text((i+1)+'   '+o.racer.name,40,y+14,15,i? 'white':yellow,'left',146);
+        });
+      }
       const width=Math.min(w-130,400);
       this.slab(0,h-104,width,82);
       this.text(s.track.name,29,h-62,35,yellow,'left',width-60,true);
@@ -367,15 +397,19 @@ export class Interface {
     }
     this.slab(12,14,144,62);
     this.slab(12,14,13,62,k.racer.uiColor);
-    if(s.practice)this.text('PRACTICE',84,47,23,yellow,'center',115,true);
+    if(s.challenge && s.karts.length===1)this.text(s.mode==='stunt'?'STUNTS':'SPRINT',84,47,24,yellow,'center',115,true);
+    else if(s.practice)this.text('PRACTICE',84,47,23,yellow,'center',115,true);
     else if(s.mode==='tt')this.text('TRIAL',84,47,31,yellow,'center',108,true);
     else{
       this.text(place[s.positionOf(k)],29,47,39,yellow,'left',75,true);
       this.text(s.split?'P'+v.number:s.mode==='cup'?'R'+(s.game.cup.round+1):'/'+s.karts.length,123,48,18,'white','center');
     }
     this.slab(w-170,14,157,60);
+    if(s.challenge)this.text(s.challenge.status,w-92,46,21,yellow,'center',140,true);
+    else{
     this.text('LAP',w-148,46,17,aqua);
     this.text(s.practice?Math.max(k.lap,1):Math.min(s.totalLaps,Math.max(k.lap,1))+' / '+s.totalLaps,w-37,46,26,'white','right',71,true);
+    }
     const mirror=v.mirror && !v.hideMirror && !v.rear && s.mode!=='demo';
     const span=Math.min(256,w-350), timerY=mirror?span*.25+24:16;
     if(mirror){
@@ -393,7 +427,7 @@ export class Interface {
       this.text('BEST   '+formatTime(s.ghost.book.best?s.ghost.book.best.ticks/60:null),22,101,16,'white','left',132);
       const delta=s.ghost.delta;
       if(delta!=null)this.text((delta>=0?'+':'')+delta.toFixed(2),22,129,22,delta>0?'#ff9177':aqua);
-    }else{
+    }else if(s.itemsEnabled){
       this.slab(15,85,118,32);
       const item=k.itemRoll>0?ITEMS[Math.floor(s.time*15)%ITEMS.length].toUpperCase():k.item?.toUpperCase();
       this.text(item||(k.power?k.power.toUpperCase()+' '+Math.ceil(k.powerT):k.shield?'SHIELD':'ITEM'),73,102,16,k.item?yellow:aqua,'center');
@@ -428,7 +462,7 @@ export class Interface {
       this.text(k.drift?'DRIFT':'BOOST',w-170,h-119,14,yellow);
       this.slab(w-108,h-124,78*clamp(k.drift?k.drift.charge/1.62:k.boostT/1.2,0,1),10,k.drift?.level===2?yellow:aqua);
     }
-    let msg=k.finished?'FINISH':k.wrongWayT>1.2?'WRONG WAY':v.messageT>0?v.message:'';
+    let msg=k.finished?s.challenge?.result||'FINISH':k.wrongWayT>1.2?'WRONG WAY':v.messageT>0?v.message:'';
     if(s.phase==='countdown'||s.raceTime<.55){
       this.slab(w/2-70,timerY+34,140,39,ink);
       for(let i=0;i<3;i++){
@@ -445,6 +479,13 @@ export class Interface {
       if(s.mode!=='tt'){
         this.slab(15,154,118,25);
         this.text('SPINS  '+k.tricks,71,169,14,yellow,'center',99);
+      }
+    }
+    if(s.track.adventure && s.phase==='racing' && h>430){
+      const sector=k.branch?.name||s.track.rooms.find(o=>k.sampleIdx>=o.a&&k.sampleIdx<=o.b)?.name;
+      if(sector){
+        this.slab(11,h-192,155,28);
+        this.text(sector,88,h-178,16,k.branch?yellow:aqua,'center',139,true);
       }
     }
     if(k.fallT)msg='OFF COURSE';

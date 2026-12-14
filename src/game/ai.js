@@ -47,7 +47,6 @@ export class AIController {
     const speed = Math.hypot(k.vx, k.vy);
 
     if(k.fallT){this.scPath=null;this.scCooldown=8;return {throttle:0,brake:0,steer:0}}
-    if(k.finished)return {throttle:0,brake:0,steer:0};
     let jump=!!(k.airborne && !k.trick && k.vz>25 && k.z>18 && (this.skill>.92||this.style==='stunt'));
     if (this.scCooldown > 0) this.scCooldown -= dt;
 
@@ -163,11 +162,12 @@ export class AIController {
         pass=Math.sign(bend)*(this.style==='guard'?33:12+this.defense*19);
       }
       for(const obstacle of race?.obstacles||[]){
+        if(obstacle.stage>t.stage)continue;
         const range=(obstacle.idx-k.sampleIdx+N_SAMPLES)%N_SAMPLES;
         if(range<18 && obstacle.cooldown<=0){
           pass=obstacle.offset<0?31:-31;
           if(t.skyway && range>0 && range*t.length/N_SAMPLES<speed*.38 &&
-             Math.abs(lateral-obstacle.offset)<42 && this.skill>=.9)jump=true;
+             Math.abs(lateral-obstacle.offset)<(obstacle.train?270:42) && this.skill>=.9)jump=true;
         }
       }
       // Occasionally miss an apex, then progressively correct the line.

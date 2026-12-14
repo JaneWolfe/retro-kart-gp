@@ -62,7 +62,7 @@ const game = {
   },
 
   startDemo() {
-    const idx = this.demoIndex++ + TRACKS.findIndex(t=>t.skyway);
+    const idx = this.demoIndex++ + TRACKS.findIndex(t=>t.adventure);
     this.loadTrack(TRACKS[idx % TRACKS.length].id);
     this.startRace(RACERS[idx % RACERS.length].id, 'demo');
   },
@@ -89,7 +89,7 @@ const game = {
   showResults(standings, racerId, mode = 'gp') {
     const cup = mode === 'cup' ? this.cup : null;
     if (cup) cup.score(standings);
-    const saved = this.career.finish(this.track, standings, mode, cup);
+    const saved = this.scene.challenge?this.career.challenge(this.scene.challenge):this.career.finish(this.track, standings, mode, cup);
     this.setScene(cup ? new CupScene(this, racerId) : new ResultsScene(this, standings, racerId, mode));
     if (saved && this.career.earned.length) this.toast(this.career.earned.join(' / '));
     if (!saved) this.toast('CAREER - SESSION ONLY');
@@ -180,7 +180,7 @@ async function init() {
     }
   };
 
-  game.loadTrack('halo');
+  game.loadTrack('dread');
   // Only handle deliberate copy/paste gestures on Time Trial menus.
   document.addEventListener('copy', e => game.scene?.copyGhost?.(e));
   document.addEventListener('paste', e => game.scene?.pasteGhost?.(e));

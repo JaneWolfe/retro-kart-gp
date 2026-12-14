@@ -40,6 +40,7 @@ export class Kart {
     this.gliding=false;
     this.rings=0;
     this.collected=new Set();
+    this.crests=new Set();
     this.safeIdx=sampleIdx;
     this.recoveryT=0;
     this.hazardT=0;
@@ -218,7 +219,7 @@ export class Kart {
       if (sp > BASE_MAX_SPEED * 0.3 || (rescue && sp>1)) {
         if(track.skyway){
           // A magnetic kicker gives slow classes enough carry for a full gap.
-          const floor=rescue?336:track.locate(this.x,this.y,this.sampleIdx).road===track.cut?284:222;
+          const floor=rescue?336:track.locate(this.x,this.y,this.sampleIdx).road!==track.route?284:222;
           if(sp<floor){this.vx*=floor/sp;this.vy*=floor/sp}
           this.boostT=Math.max(this.boostT,.9);
           this.launch(rescue?262:222,.98);
@@ -289,8 +290,9 @@ export class Kart {
 
     if (ctl.brake > 0) this.boostT = 0;
     const cap = this.maxSpeed;
-    this.roadHeight=track.samples[this.sampleIdx].elevation||0;
-    const slope = track.samples[this.sampleIdx].grade || 0;
+    const contact=this.branch?.points[Math.floor(this.branchU)]||track.samples[this.sampleIdx];
+    this.roadHeight=contact.elevation||0;
+    const slope = contact.grade || 0;
     const bank = track.samples[this.sampleIdx].bank || 0;
     if (!this.airborne && speedMag > 30) lat -= bank*GRAVITY*dt;
     if (!this.airborne && fwd > 20) fwd -= slope * 240 * dt;
@@ -310,6 +312,8 @@ export class Kart {
         }
       }
     }
+    if(track.id==='cloud' && this.gliding)fwd+=dt*90;
+    if(track.id==='abyss' && !this.airborne && this.roadHeight<-295+74*track.stage)fwd*=Math.exp(-.45*dt);
     if (this.boostT > 0 && fwd < cap) fwd += ACCEL * 0.9 * dt;
 
     // drag + decay back to the cap when over it (e.g. boost just ended)
@@ -401,6 +405,14 @@ export class Kart {
     if(track.skyway){
       const hit=track.locate(this.x,this.y,prev);
       this.sampleIdx=hit.index;
+      this.branch=hit.road===track.route?null:hit.road;
+      this.branchU=hit.u;
+      this.roadHeight=hit.segment?.p.elevation||0;
+      if(racing && this.isPlayer && this.branch?.secret && this.onCut===this.branch &&
+        Math.abs(hit.u-72)<2 && Math.abs(hit.lateral-hit.offset)<30 && !this.crests.has(this.branch.name)){
+        this.crests.add(this.branch.name);
+        this.events.push('crest');
+      }
       if(racing && this.airborne && this.speed>0){
         for(const ring of track.rings){
           if(this.collected.has(ring.idx))continue;
@@ -413,13 +425,13 @@ export class Kart {
           this.events.push('ring');
         }
       }
-      if(hit.road===track.cut && hit.u>18 && hit.u<122){
-        this.onCut=true;
-      }else if(this.onCut && hit.index>=track.cut.exit-20 && !this.airborne){
+      if(this.branch && hit.u>14 && hit.u<64 && this.speed>0)this.onCut=this.branch;
+      if(this.onCut && hit.index>=this.onCut.exit-20 && !this.airborne){
+        this.lastSecret=this.onCut.name;
         this.onCut=false;
         this.boostT=Math.max(this.boostT,1.05);
         this.events.push('sky_cut');
-      }else if(hit.road!==track.cut && hit.index<track.cut.entry+20)this.onCut=false;
+      }else if(this.onCut && !this.branch && hit.index<this.onCut.entry+20)this.onCut=false;
       this.ride=!this.airborne && hit.section?.travel ? hit.section : null;
       this.rideOffset=hit.offset;
       if(!this.airborne && hit.voided && racing){
@@ -469,7 +481,7 @@ export class Kart {
     }
 
     // wrong-way detection
-    const s = track.samples[this.sampleIdx];
+    const s = this.branch?.points[Math.floor(this.branchU)]||track.samples[this.sampleIdx];
     const along = this.vx * s.dx + this.vy * s.dy;
     if (racing && along < -25) this.wrongWayT += dt;
     else this.wrongWayT = 0;
@@ -494,7 +506,7 @@ export class Kart {
     this.deckJump=false;
     this.power=null;this.powerT=this.comboT=this.combo=0;this.gliding=false;
     this.fallT=this.trick=this.trickAngle=0;
-    this.onCut=false;
+    this.onCut=false;this.branch=null;
     this.pendingTrick=false;
     this.ride=null;
     this.recoveryT=1.4;

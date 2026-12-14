@@ -11,8 +11,8 @@ const results = order => order.map(i => ({
   bestLap: 55, lapTimes: [55, 58],
 }));
 
-test('any track can open the cup and all fourteen layouts are distinct and closed', () => {
-  assert.equal(TRACKS.length,14);
+test('any track can open the cup and all twenty layouts are distinct and closed', () => {
+  assert.equal(TRACKS.length,20);
   assert.equal(RACERS.length, 8);
   assert.equal(PAINTS.length, 8);
   const lengths = new Set();

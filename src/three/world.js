@@ -9,7 +9,7 @@ import {vegetation,district,landmarks} from './destinations.js';
 
 function backdrop(scene,track,sky,rng){
   const night=sky==='NIGHT',dusk=sky==='DUSK',snow=track.id==='powder';
-  const horizon=night?'#6351a3':dusk?'#ffb68e':'#c6efff';
+  const horizon=({dread:'#463667',abyss:'#157498',magma:'#fb7c52',metro:'#713977'})[track.id]|| (night?'#6351a3':dusk?'#ffb68e':'#c6efff');
   scene.background=new T.Color(horizon);
   scene.fog=new T.Fog(horizon,330,2880);
   const texture=canvasTexture(2048,768,(g,w,h)=>{
@@ -33,7 +33,7 @@ function backdrop(scene,track,sky,rng){
       g.fill();
     }
     g.fillStyle=night?'#f6faff':'#fff7d5';
-    g.beginPath();g.ellipse(1100,320,25,18,0,0,7);g.fill();
+    g.beginPath();g.ellipse(1100,320,track.id==='dread'?72:25,track.id==='dread'?52:18,0,0,7);g.fill();
   });
   const dome=mesh(scene,new T.SphereGeometry(3650,40,20),new T.MeshBasicMaterial({map:texture,side:T.BackSide,fog:false,depthWrite:false}));
   dome.renderOrder=-10;

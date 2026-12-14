@@ -56,4 +56,73 @@ test('all twelve powers activate, pulse respects shields and warp cannot cross t
     if(item==='warp')assert.ok(k.sampleIdx>10 && !k.lap);
     if(item==='flight')assert.ok(k.airborne);
   }
-})
+});
+
+import {ADVENTURE} from '../src/game/adventure.js';
+import {Challenge} from '../src/game/challenge.js';
+
+test('104 secret routes and 48 broken bridges are driveable, with one reward per completed fork',()=>{
+  for(const {id} of ADVENTURE)for(const mirror of [false,true])for(const engine in ENGINE_SCALE){
+    const r=scene(id,mirror,engine),t=r.track;
+    for(const [i,sc] of [...t.shortcuts,null].entries()){
+      r.enter();r.goToSector(i);
+      const k=r.player,d=new AIController(k,t);
+      r.ai.set(k,d);
+      if(sc)d.scPath={pts:sc.points,exit:sc.exit,i:1,until:30};
+      let rewards=0;
+      const goal=sc?sc.exit+19:t.crossing+47;
+      for(let j=0;j<1350 && k.sampleIdx<goal;j++){
+        r.update(1/60);
+        if(k.events.includes('sky_cut'))rewards++;
+      }
+      assert.ok(k.sampleIdx>=goal && !k.falls && !k.lap,id+' '+engine+' '+mirror+' '+i);
+      assert.equal(rewards,Number(!!sc));
+      if(sc)assert.ok(k.crests.has(sc.name),id+' '+engine+' '+mirror+' '+i);
+    }
+  }
+});
+
+test('no hidden passage intersects a different road beyond its merge zone',()=>{
+  for(const {id} of ADVENTURE){
+    const t=buildTrack(id);
+    for(const sc of t.shortcuts){
+      for(const p of sc.points.slice(26,118)){
+        for(const list of [t.route,...t.shortcuts.filter(o=>o!==sc)]){
+          assert.ok(list.points.every(q=>(p.x-q.x)**2+(p.y-q.y)**2>160**2),id+' '+sc.name);
+        }
+      }
+    }
+  }
+});
+
+test('checkpoint progress cannot be farmed by reversing and expiry ends sprint',()=>{
+  const r=scene('dread',false,100,'sprint'),k=r.player,c=r.challenge;
+  k.circuit=k.lap=1;k.sampleIdx=196;
+  c.update(r,.01);k.sampleIdx=38;c.update(r,.01);k.sampleIdx=196;c.update(r,.01);
+  assert.equal(c.gates,1);
+  c.update(r,200);
+  assert.equal(c.result,'TIME UP');
+  assert.equal(c.failed,true);
+});
+
+test('survival damage cooldown and stunt combo scoring are independent',()=>{
+  const r=scene('dread',false,100,'survival'),k=r.player,c=r.challenge;
+  k.events=['hazard','spin'];c.update(r,.1);c.update(r,.1);
+  assert.equal(c.lives,2);
+  c.update(r,2);c.update(r,2);
+  assert.equal(c.result,'OUT OF LIVES');
+  r.mode='stunt';const run=new Challenge(r);
+  k.events=['trick_land','ring'];k.combo=3;k.perfect=true;
+  run.update(r,.01);assert.equal(run.points,790);
+});
+
+test('elimination drops the last driver and resolves a human loss without an extra lap',()=>{
+  const r=scene('dread',false,100,'knockout'),k=r.player,c=r.challenge;
+  for(const o of r.karts){o.lap=o.circuit=1;o.sampleIdx=45}
+  k.sampleIdx=215;c.update(r,.01);
+  assert.equal(c.left,7);
+  assert.equal(r.karts.at(-1).out,8);
+  k.sampleIdx=8;r.karts[1].sampleIdx=370;c.update(r,.01);
+  assert.equal(c.result,'ELIMINATED');
+  assert.equal(r.positionOf(k),6);
+});

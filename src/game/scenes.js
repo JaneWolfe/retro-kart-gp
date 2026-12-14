@@ -222,7 +222,10 @@ export class CupSelectScene {
     this.t+=dt;
     const n=this.building ? TRACKS.length+1 : CUPS.length;
     const nav=menuNav();
-    if(nav)this.sel=(this.sel+nav+n)%n;
+    if(nav){
+      this.sel=(this.sel+nav+n)%n;
+      if(this.building)this.customPage=Math.min(1,Math.floor(this.sel/10));
+    }
     if(input.justPressed('back')){
       if(this.building){this.building=false;this.sel=CUPS.length-1}
       else this.game.setScene(new SelectScene(this.game,'cup',null,this.racerId));
@@ -233,7 +236,7 @@ export class CupSelectScene {
     const cup=CUPS[this.sel];
     if(!this.building){
       if(cup.order)this.game.startCup(this.racerId,cup.order,cup.name);
-      else {this.building=true;this.sel=0}
+      else {this.building=true;this.sel=0;this.customPage=0}
     }else if(this.sel<TRACKS.length){
       const i=this.order.indexOf(this.sel);
       if(i===-1)this.order.push(this.sel);
@@ -252,7 +255,7 @@ export class TrackSelectScene {
     this.racerId = racerId;
     this.secondId = secondId;
     this.t = 0;
-    this.sel = TRACKS.findIndex(tr=>tr.skyway);
+    this.sel = TRACKS.findIndex(tr=>tr.adventure);
   }
 
   copyGhost(event) {
@@ -375,7 +378,7 @@ function replayInput(scene,dt){
        scene.replay.update(dt))scene.replay=null;
     return true;
   }
-  const tape=input.justPressed('fullReplay') ? scene.fullTape : input.justPressed('replay') ? scene.tape : null;
+  const tape=input.justPressed('photo')?scene.fullTape?.highlights():input.justPressed('fullReplay') ? scene.fullTape : input.justPressed('replay') ? scene.tape : null;
   if(!tape?.duration)return false;
   scene.replay=tape;
   tape.camera=scene.game.prefs.reducedMotion?1:0;

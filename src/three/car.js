@@ -377,7 +377,7 @@ export class Car {
   drive(k,track,prefs,t){
     this.livery(k.racer,prefs);
     const lift=k.z+k.zOff;
-    const road=track.samples[k.sampleIdx];
+    const road=k.branch?.points[Math.floor(k.branchU)]||track.samples[k.sampleIdx];
     const h=track.elevationAt(k.x,k.y,k.sampleIdx);
     this.root.position.set(k.x,h+lift+.6,k.y);
     this.root.rotation.set(road?.grade||0,-k.heading-Math.PI/2+(k.spinAngle||0),road?.bank||0,'YXZ');

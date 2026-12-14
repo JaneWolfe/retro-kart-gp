@@ -68,6 +68,7 @@ export const DIFFICULTY_TUNING = {
   HARD: { skill: 0.985, rubberGain: 0.0006, rubberMin: 0.97, rubberMax: 1.13 },
 };
 
+import {ADVENTURE} from './adventure.js';
 export const SKY_ROUTES = [
   {id:'halo',name:'HALO HEIGHTS',sky:'DAY',color:'#16c6e3',trim:0x06cbea,accent:0xff5347},
   {id:'sol',name:'SOLAR STRAITS',sky:'DUSK',color:'#ff7846',trim:0xff642b,accent:0xffdc35},
@@ -94,7 +95,7 @@ export const TRACKS = [
     turf:'#514454',trim:0xff6229,portal:'FURNACE 04',hill:0x653949,peak:0xe85633,water:'#f34915',foliage:0x733945,leaf:0xee6b32},
   {id:'orbit',name:'ORBIT PARK',sky:'DUSK',weather:'CLEAR',color:'#5cf0ee',
     turf:'#549089',trim:0x30bdbd,portal:'SECTOR 09',hill:0x494d87,peak:0xabbafa,water:'#3b65cd'},
-  ...SKY_ROUTES,
+  ...SKY_ROUTES,...ADVENTURE,
 ];
 
 export const MODES = {
@@ -102,5 +103,9 @@ export const MODES = {
   gp: { name: 'SINGLE RACE', blurb: 'RACE 7 RIVALS WITH ITEMS' },
   tt: { name: 'TIME TRIAL', blurb: 'SOLO. RACE YOUR BEST GHOST.' },
   vs: { name: '2 PLAYER', blurb: 'SPLIT SCREEN' },
+  knockout:{name:'ELIMINATION',challenge:true,blurb:'LAST CAR STANDING'},
+  stunt:{name:'STUNT RUN',challenge:true,blurb:'GOLD   /   3,500 PTS'},
+  survival:{name:'SURVIVAL',challenge:true,blurb:'3 LIVES   /   1 LAP'},
+  sprint:{name:'CHECKPOINT SPRINT',challenge:true,blurb:'8 GATES   /   1 LAP'},
   practice: { name: 'FREE PRACTICE', blurb: 'SOLO. UNLIMITED LAPS.' },
 };

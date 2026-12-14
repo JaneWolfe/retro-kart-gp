@@ -1,8 +1,10 @@
 import {clamp,lerp} from '../engine/math.js';
 
+import {adventureLayouts,secretRoute} from './adventure.js';
 export const SKY_SIZE=6144;
 const points=rows=>rows.map(([x,y])=>({x,y}));
 export const skyLayouts={
+  ...adventureLayouts,
   halo:points([
     [1350,5530],[2450,5530],[3650,5530],[4660,5530],[5520,5110],[5610,4130],
     [5030,3180],[5560,2270],[5380,1080],[4500,620],[3140,620],[1750,620],
@@ -45,7 +47,7 @@ export function platformOffset(deck,time){
 }
 
 export function hazardPose(o,time){
-  const side=o.span*Math.sin(time*o.rate+o.phase);
+  const side=o.train?(time*235)%1880-940:(o.lane||0)+o.span*Math.sin(time*o.rate+o.phase);
   return {x:o.p.x-o.p.dy*side,y:o.p.y+o.p.dx*side,side};
 }
 
@@ -62,15 +64,17 @@ export function buildSkyway(meta,mirror,layout,SURF){
     });
     return index;
   });
-  const anchor=i=>anchors[i];
+  const anchor=i=>Math.round(lerp(anchors[Math.floor(i)],anchors[Math.floor(i)+1]??n,i%1));
+  const adv=meta.adventure;
+  const rooms=(meta.rooms||[]).map(([a,b,name])=>({a:anchor(a),b:anchor(b),name}));
   const tunnels=[];
   const tube=(a,b,spin)=>{
     const start=samples[a],end=samples[b];
     tunnels.push({a,b,x:start.x,y:start.y,length:Math.abs(end.x-start.x),
       dir:Math.sign(end.x-start.x),spin:mirror?-spin:spin});
   };
-  if(!gold)tube(42,anchor(3)-3,1);
-  if(gold||hard)tube(anchor(9)+4,anchor(11)-3,-1);
+  if(adv?id==='flux':!gold)tube(42,anchor(3)-3,1);
+  if(gold||hard||id==='flux')tube(anchor(9)+4,anchor(11)-3,-1);
   const inside=i=>tunnels.some(t=>i>=t.a && i<=t.b);
   // Flatten the approaches before rolling the ribbon around the tube axis.
   for(const t of tunnels){
@@ -81,7 +85,8 @@ export function buildSkyway(meta,mirror,layout,SURF){
   }
   const climbs=[[anchor(3)+10,anchor(5)+10,120],[anchor(6)+6,anchor(8)-13,176],
     [anchor(11)+12,anchor(13)-6,90],[anchor(18)+15,anchor(20)+10,95]];
-  if(!gold)climbs.push([anchor(9)+3,anchor(11)-6,144]);
+  if(adv)climbs.splice(0,climbs.length,...meta.climbs.map(([a,b,h])=>[anchor(a),anchor(b),h]));
+  else if(!gold)climbs.push([anchor(9)+3,anchor(11)-6,144]);
   for(let i=0;i<n;i++){
     const s=samples[i],q=samples[(i+1)%n],len=Math.hypot(q.x-s.x,q.y-s.y);
     s.dx=(q.x-s.x)/len;s.dy=(q.y-s.y)/len;s.elevation=0;
@@ -106,18 +111,24 @@ export function buildSkyway(meta,mirror,layout,SURF){
     path.push(p);
   }
   Object.assign(path.at(-1),{dx:b.dx,dy:b.dy});
-  const cut={entry,exit,points:path,distances,paved:true};
+  const shortcuts=adv?meta.forks.map(([a,b,name],i)=>{
+    const sky=i>0 && id!=='dread' && id!=='abyss';
+    return secretRoute(samples,anchor(a),anchor(b),name,sky,sky?0:id==='dread'&&i===1?108:-86);
+  }):[{entry,exit,points:path,distances,paved:true,sky:true}];
+  const cut=shortcuts.at(-1);
   const route={points:samples},decks=[];
   const deck=(road,from,to,width,travel=0)=>{
     const section={road,from,to,width,travel,phase:decks.length*2.3,rate:hard?1.95:1.42};
     decks.push(section);
     return section;
   };
-  const crossing=anchor(5)+22;
+  const crossing=adv?anchor(meta.cross):anchor(5)+22;
   for(let i=0;i<3;i++)deck(route,crossing+i*13,crossing+13+i*13,hard?46:52,hard?21:16);
-  deck(cut,40,61,42);
-  deck(cut,61,84,39,hard?23:17);
-  deck(cut,84,101,42);
+  if(cut.sky){
+    deck(cut,40,61,42);
+    deck(cut,61,84,39,hard?23:17);
+    deck(cut,84,101,42);
+  }
   let state;
   const launchers=[],boosts=[];
   const pad=(road,i,w=60,off=0,ramp=false)=>{
@@ -132,10 +143,14 @@ export function buildSkyway(meta,mirror,layout,SURF){
   pad(route,anchor(13)+12,72);
   pad(route,anchor(17)+14,80);
   pad(route,n-55,66);
-  for(const i of [anchor(4)+20,anchor(7)+19,anchor(12)+21,anchor(15)-15,anchor(19)+18])pad(route,i,126,0,true);
-  pad(cut,22,86);
-  for(const i of [30,95])pad(cut,i,92,0,true);
-  pad(cut,119,84);
+  for(const i of adv?[anchor(id==='flux'?3.7:1.55),anchor(4.62),anchor(6.75),anchor(13.12),anchor(16.14),anchor(20.37)]:
+      [anchor(4)+20,anchor(7)+19,anchor(12)+21,anchor(15)-15,anchor(19)+18])pad(route,i,126,0,true);
+  for(const sc of shortcuts){
+    pad(sc,22,86);
+    if(sc.sky)for(const i of [30,95])pad(sc,i,92,0,true);
+    else pad(sc,72,82);
+    pad(sc,119,84);
+  }
   const rescue=[];
   for(const j of [0,2]){
     pad(route,crossing+13*j-3,144,0,true);
@@ -143,22 +158,34 @@ export function buildSkyway(meta,mirror,layout,SURF){
   }
   const rings=launchers.filter(tile=>tile.road===route).map((tile,i)=>{
     const idx=tile.i+6,p=samples[idx];
-    return {idx,...p,...along(p,[0,-16,12,-10,16][i]*(mirror?-1:1))};
+    return {idx,...p,...along(p,[0,-16,12,-10,16,0][i]*(mirror?-1:1))};
   });
-  const hazards=[anchor(3)+34,anchor(4)-14,anchor(6)+10,anchor(7)-13,anchor(8)+9,
-    anchor(12)-8,anchor(15)+8,anchor(17)-6,anchor(19)-15,n-69].map((idx,i)=>({
+  const hazards=(adv?[2.41,3.92,5.4,7.37,9.95,11.66,12.34,15.1,17.12,18.69,19.6,21.17].map(anchor).filter(i=>!inside(i) && (i<crossing-18||i>crossing+44)):[anchor(3)+34,anchor(4)-14,anchor(6)+10,anchor(7)-13,anchor(8)+9,
+    anchor(12)-8,anchor(15)+8,anchor(17)-6,anchor(19)-15,n-69]).map((idx,i)=>({
       idx,p:samples[idx],kind:i%3,span:i%3===1?39:49,phase:i*1.3,rate:(gold?1.75:hard?2.1:1.45)+i%3*.23
     }));
+  if(adv){
+    // New racing lines on laps two and three, with alternating safe lanes.
+    for(const [i,f] of [4.26,12.72,16.73,20.84].entries()){
+      const idx=anchor(f),p=samples[idx],dir=(i%2?1:-1)*(mirror?-1:1);
+      const stage=2+i%2;
+      hazards.push({idx,p,stage,kind:1,span:18,offset:0,lane:dir*32,rate:2,phase:i});
+      pad(route,idx,52,-dir*38);
+      boosts.at(-1).stage=stage;
+    }
+  }
+  const trainOffset=t=>(t*235)%1880-940;
+  if(id==='metro')hazards.push({idx:anchor(10),p:samples[anchor(10)],train:true,offset:0});
   const itemBoxes=[anchor(3)+2,anchor(6)+34,anchor(11)+17,anchor(14)-23,anchor(18)+20,n-46]
     .flatMap(i=>[-37,0,37].map(d=>({...along(samples[i],d),sampleIdx:i,respawn:0})));
-  const open=i=>i>=crossing-6 && i<crossing+45 || i>=entry-7 && i<entry+36 ||
-    i>=exit-34 && i<exit+9 || i>anchor(15) && i<anchor(15)+22;
+  const open=i=>i>=crossing-6 && i<crossing+45 || shortcuts.some(sc=>i>=sc.entry-7 && i<sc.entry+36 ||
+    i>=sc.exit-34 && i<sc.exit+(adv?4:9)) || !adv && i>anchor(15) && i<anchor(15)+22;
   // Spatial index covers both branches so departure, projection of lap
   // progress and rejoining all use the same continuous segment distances.
   const bins=new Map(),key=(x,y)=>(x>>8)+64*(y>>8);
-  for(const road of [route,cut]){
+  for(const road of [route,...shortcuts]){
     const list=road.points;
-    for(let i=0;i<list.length-(road===cut?1:0);i++){
+    for(let i=0;i<list.length-(road!==route?1:0);i++){
       const p=list[i],q=list[(i+1)%list.length],seg={road,i,p,len:Math.hypot(q.x-p.x,q.y-p.y)};
       const cell=key(p.x,p.y);
       if(!bins.has(cell))bins.set(cell,[]);
@@ -185,10 +212,10 @@ export function buildSkyway(meta,mirror,layout,SURF){
         lateral=dy*p.dx-dx*p.dy;
       }
     }
-    const index=road===cut?Math.round(lerp(entry,exit,u/144)):Math.round(u)%n;
+    const index=road!==route?Math.round(lerp(road.entry,road.exit,u/144)):Math.round(u)%n;
     const section=decks.find(d=>d.road===road && u>=d.from && u<d.to);
-    const gap=section && fallen(section) || road===cut && (u>=34 && u<40 || u>=101 && u<107);
-    const width=section?.width??(road===cut?44:inside(index)?66:76);
+    const gap=section && fallen(section) || road.sky && (u>=34 && u<40 || u>=101 && u<107);
+    const width=section?.width??(road!==route?(adv?54:44):inside(index)?66:76);
     const fenced=road===route && !open(index);
     const offset=section?platformOffset(section,time):0;
     if(section && segment){
@@ -197,16 +224,16 @@ export function buildSkyway(meta,mirror,layout,SURF){
     }
     // Where the roads merge, a car can straddle both ribbons. Use their
     // union for support even if the narrower branch is closer to its centre.
-    const merged=road===cut && (u<22 || u>118) && mainDistance<=78**2 &&
-      (Math.abs(mainIndex-entry)<36 || Math.abs(mainIndex-exit)<36);
+    const merged=road!==route && (u<32 || u>112) && mainDistance<=78**2 &&
+      (Math.abs(mainIndex-road.entry)<36 || Math.abs(mainIndex-road.exit)<36);
     const voided=gap || !segment || (!fenced && !merged && Math.abs(lateral-offset)>width+2);
     return {index,u,lateral,road,width,fenced,section,offset,voided,segment};
   }
   let time=0;
   function elevationAt(x,y,hint){
     const {segment,u}=locate(x,y,hint);
-    if(!segment || segment.road===cut)return 0;
-    return lerp(segment.p.elevation,samples[(segment.i+1)%n].elevation,u-segment.i);
+    if(!segment)return 0;
+    return lerp(segment.p.elevation,segment.road.points[(segment.i+1)%n].elevation,u-segment.i);
   }
   const covers=(tile,x,y)=>Math.abs((x-tile.x)*tile.dx+(y-tile.y)*tile.dy)<tile.len/2 &&
     Math.abs((y-tile.y)*tile.dx-(x-tile.x)*tile.dy)<tile.w/2;
@@ -215,11 +242,11 @@ export function buildSkyway(meta,mirror,layout,SURF){
     const {fenced,lateral,width}=locate(x,y,hint);
     if(fenced && Math.abs(lateral)>width)return SURF.WALL;
     if(launchers.some(t=>covers(t,x,y)) || rescue.some((p,i)=>state.stage>i+1 && covers(p,x,y)))return SURF.JUMP;
-    if(boosts.some(t=>covers(t,x,y)))return SURF.BOOST;
+    if(boosts.some(t=>(!t.stage||state.stage>=t.stage)&&covers(t,x,y)))return SURF.BOOST;
     return SURF.ROAD;
   }
-  return state={stage:1,rescue,fallen,...meta,...layout,mirror,tunnels,inside,anchor,route,cut,open,locate,surfaceAt,elevationAt,
-    decks,launchers,boosts,rings,hazards,shortcuts:[cut],crossing,itemBoxes,decor:[],puddles:[],solids:[],
+  return state={stage:1,trainOffset,rescue,fallen,...meta,...layout,mirror,tunnels,inside,anchor,route,cut,open,locate,surfaceAt,elevationAt,
+    decks,launchers,boosts,rings,hazards,shortcuts,rooms,crossing,itemBoxes,decor:[],puddles:[],solids:[],
     bridge:[anchor(1),anchor(2)],underDeck:()=>false,cameraClearance:(x,y,dx,dy,arm)=>arm,
     minimap:{mapX:x=>32+(x-SKY_SIZE/2)*.0105,mapY:y=>32+(y-SKY_SIZE/2)*.0105},
     carry(d,previous){

@@ -1,4 +1,20 @@
-# Skybreak GP
+# Overdrive (BC to BL)
+
+Branch: `codex/overdrive`. Local only. Source version: Play 3D.command.
+Offline version: Play Overdrive.html. Rebuild using `node tools/standalone.mjs`
+with esbuild on PATH or ESBUILD set. Never regenerate the earlier Play
+Skybreak GP.html (preserved at 1762b19). Overdrive saves use overdrive-1-.
+The mandatory BH checkpoint is 9e43f7c.
+
+- src/game/adventure.js: six authored layouts, secret routes, room spans,
+  climbs, lap events. src/three/adventure.js: world geometry and animations.
+- src/game/skyway.js: shared road support, projection, bridge and timed hazards.
+- src/game/overdrive.js: powers and stage changes. src/game/challenge.js:
+  elimination, survival, trick scoring and timed gates.
+- Run tests from README, then tools/playtest.mjs from an isolated localhost
+  browser profile with extended:true. The latter writes test saves.
+
+## Historical: Skybreak GP
 
 Local branch: `codex/skybreak-gp`. Open Play Skybreak GP.html directly or
 use Play 3D.command for the live source. Rebuild with esbuild on PATH and

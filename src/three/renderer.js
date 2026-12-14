@@ -21,6 +21,11 @@ function effects(scene,track){
     g.font='italic 900 106px Arial';g.fillStyle='white';g.fillText('?',31,103);
   });
   const boxes=pool(scene,track.itemBoxes.length,new T.BoxGeometry(15,15,15),new T.MeshBasicMaterial({map:boxMap}));
+  const gate=new T.Group();
+  scene.add(gate);
+  const lime=new T.MeshBasicMaterial({color:0x81ffb3});
+  for(const d of [-1,1])mesh(gate,new T.BoxGeometry(3,92,4),lime).position.set(d*63,46,0);
+  mesh(gate,new T.BoxGeometry(129,4,4),lime).position.y=92;
   const oils=pool(scene,20,new T.CylinderGeometry(15,15,.55,20),new T.MeshPhongMaterial({color:0x170e2c,specular:0x985df0}));
   const pucks=pool(scene,12,new T.CylinderGeometry(7,7,5,18),new T.MeshPhongMaterial({color:0xff4621,emissive:0x991400}));
   const obstacles=Array.from({length:2},()=>{
@@ -86,6 +91,12 @@ function effects(scene,track){
           if(track.skyway)followTwist(track,o);
         });
       };
+      gate.visible=r?.mode==='sprint' && r.challenge.gates<8;
+      if(gate.visible){
+        const p=track.samples[((r.challenge.gates+1)*track.samples.length/8)%track.samples.length];
+        gate.position.set(p.x,p.elevation||0,p.y);gate.rotation.set(0,-Math.atan2(p.dy,p.dx)-Math.PI/2,0);
+        if(track.skyway)followTwist(track,gate);
+      }
       objects(obstacles,track.skyway?null:r?.obstacles,0);
       for(const [i,o] of obstacles.entries())if(o.visible){
         const hit=r.obstacles[i].cooldown;
@@ -170,7 +181,7 @@ export class Renderer {
     this.elapsed=0;
   }
   setup(game){
-    const key=game.track.id+game.track.mirror+game.sky;
+    const key=game.track.recordKey+game.sky;
     if(this.key===key)return;
     if(this.env){this.env.release();dispose(this.env.scene)}
     this.studio=null;
@@ -217,7 +228,7 @@ export class Renderer {
     track.stage=race?.stage??(race?track.stage:1);
     if(race?.changedAt!=null)track.changedAt=race.changedAt;
     track.moveBridge(race?.time??t);
-    this.env.animate(t,weather);
+    this.env.animate(t,weather,race);
     this.fx.update(race,t);
     const podium=s.page==='podium', garage=s instanceof SelectScene;
     if(podium||garage){
@@ -233,7 +244,7 @@ export class Renderer {
     if(race){
       this.cars.forEach((car,i)=>{
         const k= i===8?race.ghost?.kart:race.karts[i];
-        car.root.visible=!!k;
+        car.root.visible=!!k&&!k.out;
         if(k)car.drive(k,track,game.prefs,t);
       });
     }else{
@@ -249,7 +260,7 @@ export class Renderer {
         if(garage||podium){
           car.root.position.copy(this.studio.root.position);
           if(podium)car.root.position.add(this.studio.tiers[i].position);
-          car.root.position.y+=.5;
+          car.root.position.y+=.5+(podium&&!game.prefs.reducedMotion?Math.max(0,Math.sin(t*4-i))*(i===0?4:1.6):0);
         }else car.root.position.set(p.x,(p.elevation||0)+.5,p.y);
         car.root.rotation.set(0,Math.PI/2+(garage?t*.42:podium?[0,-.2,.2][i]:0),0);
         car.body.rotation.set(0,0,0);
@@ -287,12 +298,12 @@ export class Renderer {
         const a=rear?k.heading+Math.PI:cam.angle;
         const z=track.elevationAt(k.x,k.y,k.sampleIdx);
         focus=this.cars[view.carIndex??i].root.position;
-        view.grade=track.samples[k.sampleIdx]?.grade||0;
+        view.grade=(k.branch?.points[Math.floor(k.branchU)]||track.samples[k.sampleIdx])?.grade||0;
         if(view.number && !photo && !rear && !race.flyby && !view.hideMirror && race.mode!=='demo'){
           // Reuse the last mirror frame on alternate low-quality draws.
           view.deferMirror=low && !!view.mirror && !view.deferMirror;
           if(!view.deferMirror){
-            race.karts.forEach((o,j)=>{this.cars[j].root.visible=true});
+            race.karts.forEach((o,j)=>{this.cars[j].root.visible=!o.out});
             mirror(w,scene,view,this.cars,dome,z,low,x,y,W,H,track);
           }
         }
@@ -318,9 +329,13 @@ export class Renderer {
           camera.position.set(k.x+hx*b-hz*side,z+11+10*f,k.y+hz*b+hx*side);
           camera.lookAt(k.x,z+9,k.y);
           camera.fov=45+Math.max(0,1-camera.aspect)*34;
+        }else if(race.phase==='finished' && !race.calm && !k.fallT && !race.challenge?.failed && race.finishT<2.65 && !view.tunnelT){
+          const swing=.45+race.finishT*.47;
+          camera.position.set(k.x+dx*64-dz*34*Math.cos(swing),z+17+race.finishT*4+k.z,k.y+dz*64+dx*34*Math.cos(swing));
+          camera.lookAt(k.x,z+9+k.z,k.y);camera.fov=43;
         }else if(s.replay && view.tunnelT<.08 && !track.tunnels.some(t=>k.sampleIdx>=t.a-20 && k.sampleIdx<=t.b+20)){
           const shot=s.replay.shot;
-          if(shot!==1){
+          if(shot!==1 && !k.branch && !(track.adventure && track.rooms.some(a=>k.sampleIdx>=a.a-14 && k.sampleIdx<=a.b+14))){
             const idx=k.sampleIdx,road=track.samples[idx];
             // Keep the lens below bridge beams, gates, gantries and the upper deck.
             const sheltered=idx<22 || idx>track.samples.length-20 || track.underDeck(idx) ||
@@ -337,7 +352,7 @@ export class Renderer {
             camera.fov=(shot===2?46:54)+Math.max(0,1-camera.aspect)*38;
           }
         }
-        if(!rear && !photo && !race.flyby && view.camMode>=3){
+        if(!rear && !photo && !race.flyby && view.camMode>=3 && race.phase!=='finished'){
           drivingView=view.camMode;
           const yaw=k.heading+(cam.lead||0)*.65, lift=drivingView===4?15:12;
           const slope=view.grade;
@@ -374,7 +389,7 @@ export class Renderer {
         }
         race.karts.forEach((o,j)=>{
           const bx=o.x-k.x,bz=o.y-k.y;
-          this.cars[j].root.visible=o===k?!drivingView:!!photo||!!s.replay||!!race.flyby||bx*dx+bz*dz>-16||Math.abs(bz*dx-bx*dz)>21;
+          this.cars[j].root.visible=o===k?!drivingView:!o.out && (!!photo||!!s.replay||!!race.flyby||bx*dx+bz*dz>-16||Math.abs(bz*dx-bx*dz)>21);
         });
       }else{
         const portrait=W/H<1;
@@ -389,6 +404,7 @@ export class Renderer {
         }
       }
       if(s instanceof TrackSelectScene || s.page==='map'){
+        const preview=track.adventure && t%12<7;
         const cursor=26+(t*15)%1380, index=Math.floor(cursor), f=cursor-index;
         const point=i=>{
           const a=track.samples[i],b=track.samples[i+1];
@@ -399,6 +415,12 @@ export class Renderer {
         camera.position.set(p.x-p.dy*34,61+p.h,p.y+p.dx*34);
         camera.lookAt(q.x,14+q.h,q.y);
         if(track.skyway)rollCamera(track,camera,{x:p.x,y:p.y});
+        if(preview){
+          const path=track.shortcuts[Math.floor(t/12)%track.shortcuts.length].points;
+          const n=5+Math.floor(t%12*9),u=path[n],v=path[n+10];
+          camera.position.set(u.x,u.elevation+29,u.y);
+          camera.lookAt(v.x,v.elevation+11,v.y);
+        }
         camera.fov=58;
       }
       camera.updateProjectionMatrix();

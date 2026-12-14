@@ -42,6 +42,12 @@ const SONGS = {
 };
 
 for(const [id,bpm,roots,pattern,voice] of [
+  ['dread',124,[38,39,38,33,34,31,33,37],[0,-1,2,1,3,-1,-1,0,2,-1,3,-1,1,-1,0,-1],'triangle'],
+  ['magma',164,[40,43,38,35],[0,0,1,-1,2,0,1,3,-1,1,2,-1,3,-1,1,2],'sawtooth'],
+  ['cloud',148,[53,50,48,46],[3,-1,1,0,2,-1,3,1,-1,2,0,2,-1,1,0,-1],'sine'],
+  ['abyss',115,[38,45,41,43],[0,-1,-1,3,1,-1,2,-1,1,2,-1,3,-1,2,1,-1],'sine'],
+  ['metro',158,[40,45,47,43],[0,-1,3,2,1,0,2,-1,1,-1,0,1,-1,3,1,2],'square'],
+  ['flux',172,[43,48,40,38],[2,3,-1,1,0,1,-1,3,0,2,1,3,-1,1,2,1],'triangle'],
   ['halo',156,[48,43,45,41,48,47,45,43],[2,3,-1,2,1,-1,2,3,0,1,-1,3,-1,2,1,-1],'triangle'],
   ['sol',162,[50,45,47,43],[0,1,-1,0,2,-1,3,1,-1,1,2,3,2,-1,0,1],'sine'],
   ['nova',166,[40,43,45,47],[0,2,1,-1,3,1,-1,0,2,3,2,-1,0,-1,1,2],'sawtooth'],
@@ -56,7 +62,7 @@ for(const [id,bpm,roots,pattern,voice] of [
   ['castle',154,[40,36,38,35],[3,2,1,2,0,2,1,-1,2,1,0,1,3,2,1,2],'square'],
 ]){
   SONGS[id]={...SONGS.race,bpm,voice,lead:pattern,leadVol:voice==='sine' ? .23:.085,
-    chords:roots.map((r,i)=>[r,id==='castle'||id==='canyon'?i%2===0:i===2])};
+    chords:roots.map((r,i)=>[r,id==='dread'||(id==='castle'||id==='canyon'?i%2===0:i===2)])};
 }
 
 class AudioSys {
@@ -170,6 +176,9 @@ class AudioSys {
   sfx(name) {
     if (!this.ctx) return;
     switch (name) {
+      case 'crest':
+        [523,659,784,1046,1568].forEach((f,i)=>this._tone({f0:f,when:i*.08,dur:.37,type:'sine',vol:.29}));
+        break;
       case 'trick':
         [660,880,1320].forEach((f,i)=>this._tone({f0:f,when:i*.064,dur:.2,type:'triangle',vol:.29}));
         break;

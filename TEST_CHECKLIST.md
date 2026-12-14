@@ -1,3 +1,29 @@
+# Overdrive: BL release checks
+
+- [x] 57 Node tests. Among them: 104 Adventure passage runs (13 routes,
+      both orientations and four engine classes), with crest and exit
+      assertions, plus 48 late-lap bridge crossings on the new courses.
+- [x] Chrome, fresh local profile: tools/playtest.mjs extended:true passed
+      220 simulated finishes. 120 standard (including TT and both split
+      layouts), 80 mirrored class runs and 20 World Tour rounds. Checked
+      routes, camera arm, replays, seeking, scoring and podium transition.
+- [x] All 80 combinations of the four challenge modes and 20 circuits reached
+      results with an automated driver, including losses. Checked rematches,
+      highlights and isolation from ordinary career races.
+- [x] Opened index.html locally, verified redirect, chose Adventure Cup,
+      entered Free Practice with the keyboard, drove toward False Bookcase,
+      checked custom-cup pagination and opened the original Skybreak GP
+      from the menu. Previous standalone unchanged from 1762b19.
+- [x] Standalone file: six AI-assisted one-lap Adventure Cup rounds. Five
+      collected crests and cup count survived reload. Scoring unchanged by
+      highlights. Inspected podium, stage 3 reef, upside-down tube, castle
+      interiors, 390x844 portrait and both split layouts; checked changing
+      WebGL pixels. Short desktop Chrome samples (1280x800, automatic
+      quality, 60 intervals per course after warmup): 60 fps rounded for
+      all 20, p95 16.7-16.8 ms. An earlier source run measured 56 on Flux.
+- [ ] Human playtest: two people, controller feel, tunnel comfort, volume,
+      difficulty balance and long sessions on other hardware and browsers.
+
 # Overdrive: BH checkpoint before BI
 
 - 52 tests, including 24 mirrored/class bridge crossings, the previous 24

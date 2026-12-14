@@ -17,7 +17,7 @@ function press(scene,key){
   input.endFrame();
 }
 
-test('mirror reflects geometry and tangent for all fourteen tracks',()=>{
+test('mirror reflects geometry and tangent for all twenty tracks',()=>{
   for(const {id} of TRACKS){
     const {samples:normal,size}=buildSamples(id);
     const mirror=buildSamples(id,true).samples;

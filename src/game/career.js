@@ -6,6 +6,7 @@ const validCareer=s=>s?.records && typeof s.records==='object' && Array.isArray(
   && s.medals.length===3 && (s.version!==2 || Array.isArray(s.awards));
 export const POINTS = [15,12,10,8,6,4,2,1];
 export const CUPS = [
+  {name:'ADVENTURE CUP',order:TRACKS.map((t,i)=>t.adventure?i:-1).filter(i=>i>=0)},
   {name:'SKYBREAK CUP',order:SKY_ROUTES.map(route=>TRACKS.indexOf(route))},
   {name:'WORLD TOUR', order:TRACKS.map((_,i)=>i)},
   {name:'SUN CUP', order:[0,3,5]},
@@ -57,9 +58,20 @@ export class Career {
     } catch {}
   }
 
+  challenge(run){
+    const records=this.stats.challenges??={};
+    const best=records[run.recordKey]||0;
+    run.newBest=!run.failed && run.value>best;
+    if(run.newBest)records[run.recordKey]=run.value;
+    run.best=records[run.recordKey]||0;
+    this.earned=[];
+    return writeSave(KEY,this.stats,validCareer);
+  }
+
   finish(track, results, mode, cup) {
     const s = this.stats;
     const player = results.find(row => row.playerNo === 1);
+    s.crests=[...new Set([...(Array.isArray(s.crests)?s.crests:[]),...(player.crests||[])])];
     s.laps += player.lapTimes.length;
     if (mode !== 'tt') {
       s.races++;

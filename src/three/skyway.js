@@ -1,4 +1,5 @@
 import {T,mesh,Batch,canvasTexture} from './geometry.js';
+import {adventureArt,adventureRoad,obstacleModel} from './adventure.js';
 import {sign} from './road.js';
 import {twist,platformOffset,hazardPose} from '../game/skyway.js';
 import {mulberry32,TAU} from '../engine/math.js';
@@ -29,6 +30,7 @@ const glow=color=>new T.MeshBasicMaterial({color,side:T.DoubleSide});
 const colour=hex=>'#'+hex.toString(16).padStart(6,'0');
 
 function roadPaint(track,cut){
+  if(track.adventure)return adventureRoad(track,cut);
   const rng=mulberry32(31);
   const map=canvasTexture(768,768,(g,w,h)=>{
     const grad=g.createLinearGradient(0,0,w,0);
@@ -87,19 +89,19 @@ function ribbon(root,t,list,from,to,edgeA,edgeB,mat,step,offset=0){
 function ribbonRoad(scene,t){
   const plates=[],main=roadPaint(t,false),cut=roadPaint(t,true),base=solid(0x273450);
   const glowTrim=glow(t.trim),gold=glow(0xffc530),white=glow(0xebfeff);
-  for(const road of [t.route,t.cut]){
-    const bypass=road===t.cut,list=road.points,step=bypass?road.distances.at(-1)/144:t.length/list.length;
+  for(const road of [t.route,...t.shortcuts]){
+    const bypass=road!==t.route,list=road.points,step=bypass?road.distances.at(-1)/144:t.length/list.length;
     const n=bypass?list.length-1:list.length;
-    let start=bypass?11:0;
-    const end=bypass?134:n;
+    let start=bypass?(t.adventure?0:11):0;
+    const end=bypass&&!t.adventure?134:n;
     const section=i=>t.decks.find(d=>d.road===road && i>=d.from && i<d.to);
     const fenced=i=>!bypass && !t.open(i);
     while(start<end){
-      if(bypass && (start===34||start===101)){start+=6;continue}
-      const d=section(start),rail=fenced(start),width=d?.width??(bypass?44:t.inside(start)?66:76);
+      if(road.sky && (start===34||start===101)){start+=6;continue}
+      const d=section(start),rail=fenced(start),width=d?.width??(bypass?(t.adventure?54:44):t.inside(start)?66:76);
       let last=start+1;
       while(last<end && section(last)===d && fenced(last)===rail &&
-            (bypass?![34,101].includes(last):t.inside(last)===t.inside(start)) && last-start<96)last++;
+            (bypass?!road.sky||![34,101].includes(last):t.inside(last)===t.inside(start)) && last-start<96)last++;
       const root=d?.travel?new T.Group():scene;
       if(root!==scene){
         scene.add(root);
@@ -179,11 +181,13 @@ function gantry(scene,b,p,label,trim,width=182,height=95){
 }
 
 function hazards(scene,t){
-  return t.hazards.map(o=>{
+  return t.hazards.filter(o=>!o.train).map(o=>{
     const root=new T.Group(),head=new T.Group();
     scene.add(root);root.add(head);
     const b=new Batch(head),wide=o.kind===1;
     const w=wide?43:27;
+    if(t.adventure)obstacleModel(b,t,w);
+    else{
     b.box(0,12,0,w,21,23,0xed294f);
     b.box(0,12,0,w+.3,10,23.5,0x2c2948);
     for(const side of [-1,1]){
@@ -192,15 +196,20 @@ function hazards(scene,t){
       b.box(side*(w*.5-1),22,0,5,6,24,0xffa61f);
     }
     b.box(0,25,0,w-10,4,15,0xff4774,0,0,b.lit);
+    }
     b.finish();
     const p=o.p;
     const line=mesh(scene,new T.BoxGeometry(132,1,3),glow(0xff6955));
     line.position.set(p.x,p.elevation+.35,p.y);
     root.rotation.y=line.rotation.y=-Math.atan2(p.dy,p.dx)-Math.PI/2;
     return time=>{
+      root.visible=line.visible=!(o.stage>t.stage);
+      if(!root.visible)return;
       const {x,y}=hazardPose(o,time);
       root.position.set(x,t.elevationAt(x,y,o.idx),y);
       head.position.y=1+Math.sin(time*5+o.idx);
+      if(t.id==='magma')head.rotation.z=time*4;
+      if(t.id==='cloud'||t.id==='flux')head.rotation.y=time*3;
     };
   });
 }
@@ -208,24 +217,25 @@ function hazards(scene,t){
 export function skyCircuit(scene,b,t,sun,dome,reflection,cycle,sky){
   const plates=ribbonRoad(scene,t),obstacles=hazards(scene,t);
   const rng=mulberry32(345),night=sky==='NIGHT',solar=t.id==='sol';
-  const ground=mesh(scene,new T.PlaneGeometry(18000,18000),glow(night?0x16204e:solar?0xfb8c74:0x67bae7));
+  const ground=mesh(scene,new T.PlaneGeometry(18000,18000),glow(t.adventure?({dread:0x171630,magma:0xe0351f,cloud:0x79ccfc,abyss:0x04364f,metro:0x161032,flux:0x221344})[t.id]:night?0x16204e:solar?0xfb8c74:0x67bae7));
   ground.position.set(3072,-610,3072);ground.rotation.x=-Math.PI/2;
   for(const tube of t.tunnels){
     portal(scene,b,t,tube);
     gantry(scene,b,t.samples[tube.a-4],'GRAVITY LOOP',t.accent,192,122);
   }
   const pads=[padTexture(false),padTexture(true)];
-  const kickers=[];
+  const kickers=[],lanes=[];
   for(const p of [...t.launchers,...t.boosts,...t.rescue]){
     const height=p.ramp?5:0;
     const plate=mesh(scene,new T.PlaneGeometry(p.w,p.len),pads[Number(p.ramp)]);
+    if(p.stage)lanes.push({plate,stage:p.stage});
     if(t.rescue.includes(p))kickers.push(plate);
     plate.position.set(p.x,p.elevation+.9+height/2,p.y);
     plate.rotation.set(-Math.PI/2+Math.atan(height/p.len)+p.grade,-Math.PI/2-Math.atan2(p.dy,p.dx),0,'YXZ');
   }
   gantry(scene,b,t.samples[1],t.name,t.trim);
-  gantry(scene,b,t.samples[t.crossing-11],'SHIFT DECKS',0xffc933);
-  gantry(scene,b,t.cut.points[23],'SKY CUT',0xffc933,92,76);
+  gantry(scene,b,t.samples[t.crossing-11],t.adventure?'BREAKAWAY':'SHIFT DECKS',0xffc933);
+  if(!t.adventure)gantry(scene,b,t.cut.points[23],'SKY CUT',0xffc933,92,76);
   const first=t.samples[0];
   for(let i=0;i<24;i++)for(let j=0;j<3;j++){
     const d=(i-11.5)*6;
@@ -244,23 +254,27 @@ export function skyCircuit(scene,b,t,sun,dome,reflection,cycle,sky){
     for(let i=0;i<6;i++)mesh(inner,segment,glow(i%2?0xffed59:0xff833a)).rotation.z=i*TAU/6;
     spin.push(time=>inner.rotation.z=time*1.8);
   }
-  scenery(scene,b,t,night,rng,spin);
+  const live=[];
+  if(t.adventure)adventureArt(scene,b,t,spin,live,{ribbon,glow,solid,gantry});
+  else scenery(scene,b,t,night,rng,spin);
   spectators(scene,t,spin);
   b.finish();
   const fog=scene.fog.color.clone(),base=sun.intensity;
-  return {scene,sun,dome,reflection,release(){},reflectLake(){},animate(time,weather){
+  return {scene,sun,dome,reflection,release(){},reflectLake(){},animate(time,weather,race){
     const clock=t.clock;
+    for(const l of lanes)l.plate.visible=t.stage>=l.stage;
     kickers.forEach((o,i)=>o.visible=t.stage>i+1);
     for(const {root,d,p} of plates){
       const slide=platformOffset(d,clock);
       root.position.set(-p.dy*slide,t.fallen(d)?-Math.min(550,460*(clock-t.changedAt)**2):0,p.dx*slide);
       root.visible=!t.fallen(d)||root.position.y>-490;
     }
+    for(const update of live)update(clock,race);
     for(const update of obstacles)update(clock);
     for(const update of spin)update(time);
     cycle.value=sky==='CYCLE' ? .5-.5*Math.cos(time*Math.PI/66):0;
     scene.fog.color.copy(fog).lerp(new T.Color(0x292252),cycle.value);
-    scene.fog.far=weather==='CLEAR'?3100:2180;
+    scene.fog.far=t.id==='dread'?1630:t.id==='abyss'?1830:weather==='CLEAR'?3100:2180;
     sun.intensity=base*(1-.65*cycle.value);
   }};
 }

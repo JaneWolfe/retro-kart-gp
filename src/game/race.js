@@ -7,10 +7,11 @@ import { angleLerp, clamp, damp, wrapAngle, TAU } from '../engine/math.js';
 import { Kart, resolveKartCollisions, resolveSolidCollisions } from './kart.js';
 import { AIController } from './ai.js';
 import { GhostRun } from './ghost.js';
+import {Challenge} from './challenge.js';
 import {power,roulette,updateStage} from './overdrive.js';
 import { hazardPose } from './skyway.js';
 import { FinishTape } from './replay.js';
-import { RACERS, DIFFICULTY_TUNING } from './data.js';
+import { MODES,RACERS, DIFFICULTY_TUNING } from './data.js';
 import { N_SAMPLES, SURF, nearestSampleIdx } from './track.js';
 
 
@@ -51,15 +52,23 @@ export class RaceScene {
     this.track.stage=1;this.track.changedAt=0;
     this.stands=this.track.decor?.filter(d=>d.type==='grandstand')||[];
     this.practice = this.mode === 'practice';
-    this.sectors=this.practice && this.track.skyway ? [
+    this.sectors=this.practice && this.track.skyway && !this.track.adventure ? [
       ['GRAVITY LOOP',this.track.tunnels[0].a-11,this.track.samples[this.track.tunnels[0].a+50]],
       ['SHIFT DECKS',this.track.crossing-13,this.track.samples[this.track.crossing+10]],
       ['SKY CUT',this.track.cut.entry-10,this.track.cut.points[16]],
       ['AIR RINGS',this.track.launchers[0].i-13,this.track.rings[0]],
     ] : [];
+    if(this.practice && this.track.adventure){
+      const t=this.track;
+      this.sectors=[...t.shortcuts.map(sc=>[sc.name,sc.entry-6,sc.points[16]]),
+        ['BREAKAWAY',t.crossing-13,t.samples[t.crossing+6]]];
+      if(this.sectors.length<4)this.sectors.push(t.tunnels.length?
+        ['INVERSION',t.tunnels[0].a-11,t.samples[t.tunnels[0].a+40]]:
+        [t.rooms[0].name,t.rooms[0].a-8,t.samples[t.rooms[0].a+5]]);
+    }
     this.pauseItems=[...PAUSE_ITEMS.slice(0,3),...this.sectors.map(([name])=>name),PAUSE_ITEMS.at(-1)];
-    this.totalLaps = this.practice ? Infinity : game.prefs.laps || 3;
-    this.itemsEnabled = this.mode !== 'tt' && !this.practice;
+    this.totalLaps = this.practice ? Infinity : MODES[this.mode]?.challenge?1:game.prefs.laps || 3;
+    this.itemsEnabled = !['sprint','stunt','tt'].includes(this.mode) && !this.practice;
     this.ghost = this.mode === 'tt' ? new GhostRun(game.ghosts) : null;
     this.tuning = DIFFICULTY_TUNING[game.prefs.difficulty] || DIFFICULTY_TUNING.NORMAL;
     this.allowShortcuts = this.tuning.skill >= 0.98;
@@ -74,7 +83,7 @@ export class RaceScene {
       if (second > 0) others.unshift(...others.splice(second, 1));
       this.vertical = game.display.mode === 'crt';
     }
-    const lineup = [playerRacer, ...others.slice(0,(game.prefs.rivals??7)+Number(this.split))];
+    const lineup = [playerRacer, ...others.slice(0,Math.max(this.mode==='knockout'?1:0,(game.prefs.rivals??7)+Number(this.split)))];
     const grid = this.track.startGrid(lineup.length);
 
     this.karts = lineup.map((racer, i) => new Kart({
@@ -83,6 +92,7 @@ export class RaceScene {
     }));
     for(const k of this.karts)k.engine=ENGINE_SCALE[game.prefs.engine]||1;
     this.player = this.karts[0];
+    this.challenge=MODES[this.mode]?.challenge?new Challenge(this):null;
     this.weather=game.weather==='DYNAMIC'?this.track.weather:game.weather;
     this.obstacles=this.track.skyway ? this.track.hazards.map(h=>({...h,offset:0,cooldown:0})) : this.itemsEnabled ? [this.track.anchor(3),this.track.anchor(12)].map(idx=>({
       idx,offset:0,cooldown:0,x:this.track.samples[idx].x,y:this.track.samples[idx].y
@@ -138,9 +148,10 @@ export class RaceScene {
   }
 
   positionOf(kart) {
+    if(kart.out)return kart.out-1;
     let pos = 0;
     for (const k of this.karts) {
-      if (k === kart) continue;
+      if (k === kart||k.out) continue;
       const tied = k.finished && kart.finished ? k.finishTime === kart.finishTime
         : !k.finished && !kart.finished && k.totalProgress === kart.totalProgress;
       if (tied && this.karts.indexOf(k) < this.karts.indexOf(kart)) pos++;
@@ -227,6 +238,7 @@ export class RaceScene {
     if(racing)updateStage(this);
     // controls + physics
     for (const kart of this.karts) {
+      if(kart.out)continue;
       let ctl;
       if (!racing) {
         ctl = { throttle: 0, brake: 0, steer: 0 };
@@ -243,6 +255,7 @@ export class RaceScene {
         return ((x*p.dx+y*p.dy)/p.length)**2+((y*p.dx-x*p.dy)/p.width)**2<1;
       });
       kart.update(dt, ctl, this.track, racing);
+      if(!kart.finished && kart.isPlayer && kart.events.some(e=>['crest','ring','sky_cut','trick_land','fall'].includes(e)))this.fullTape.mark(this.raceTime);
       if(kart.events.includes('respawn')||ctl.recover){
         const controller=this.ai.get(kart);
         if(controller){controller.scPath=null;controller.scCooldown=5;controller.reverseT=0}
@@ -279,9 +292,10 @@ export class RaceScene {
     this.updateItemBoxes(dt);
     this.updatePucks(dt);
     this.updateOils(dt);
+    if(racing && this.phase!=='finished')this.challenge?.update(this,dt);
     // Hits and shield pops append events after physics; consume them before
     // the next Kart.update clears the event queue.
-    for (const kart of this.karts) this.handleKartEvents(kart);
+    for (const kart of this.karts)if(!kart.out)this.handleKartEvents(kart);
     this.updateParticles(dt);
     for (const view of this.views) this.updateCamera(view, dt);
 
@@ -308,13 +322,13 @@ export class RaceScene {
 
     // finish handling
     for (const k of this.karts) {
-      if (k.finished || k.lap <= this.totalLaps) continue;
+      if(k.finished || (k.lap<=this.totalLaps && !(k===this.player && this.challenge?.result)))continue;
       k.finished = true;
       k.finishTime = this.raceTime;
       if (k.isPlayer) {
         const view = this.views.find(v => v.player === k);
         if (this.ghost) this.ghost.kart = null;
-        this.showMessage(view, 'FINISH!', '#ffd83d', 3.5);
+        this.showMessage(view, this.challenge?.result||'FINISH!', '#ffd83d', 3.5);
         audio.sfx('finish');
         this.ai.set(k, new AIController(k, this.track, 0.9, 0));
       }
@@ -329,6 +343,7 @@ export class RaceScene {
       if (this.finishT > 3 || input.justPressed('start')) {
         if (this.mode === 'demo') { this.game.endDemo(); return; }
         this.game.showResults(this.buildStandings(), this.racerId, this.mode);
+        this.game.scene.challenge=this.challenge;
         this.game.scene.tape=this.tape;
         this.game.scene.fullTape=this.fullTape;
       }
@@ -337,20 +352,25 @@ export class RaceScene {
 
   playerInTunnel(player = this.player) {
     const idx = player.sampleIdx;
-    return this.track.tunnels.some((t) => idx >= t.a && idx <= t.b);
+    if(player.branch?.secret)return !player.branch.sky && player.branchU>26 && player.branchU<119;
+    return this.track.rooms?.some(t=>idx>=t.a && idx<=t.b) || this.track.tunnels.some((t) => idx >= t.a && idx <= t.b);
   }
 
   handleKartEvents(kart) {
     for (const ev of kart.events) {
       if (kart.isPlayer) {
         switch (ev) {
+          case 'crest':
+            audio.sfx('crest');
+            this.showMessage(this.views.find(v=>v.player===kart),'CREST  '+kart.crests.size+' / '+this.track.shortcuts.length,'#ffd754',1.3);
+            break;
           case 'ring':
             audio.sfx('spark');
             this.showMessage(this.views.find(v=>v.player===kart),'RING BOOST!', '#ffdb37',.55);
             break;
           case 'sky_cut':
             audio.sfx('trick');
-            this.showMessage(this.views.find(v=>v.player===kart),'SKY CUT!', '#ffdd34',1.05);
+            this.showMessage(this.views.find(v=>v.player===kart),kart.lastSecret||'SKY CUT!', '#ffdd34',1.05);
             break;
           case 'trick':audio.sfx('spark');break;
           case 'trick_land':{
@@ -578,12 +598,13 @@ export class RaceScene {
       o.cooldown=Math.max(0,o.cooldown-dt);
       const p=this.track.samples[o.idx];
       if(this.track.skyway){
+        if(o.stage>this.track.stage)continue;
         const h=hazardPose(o,this.time);
         o.x=h.x;o.y=h.y;o.offset=h.side;
         for(const k of this.karts){
           if(k.power==='phase' || k.finished || k.fallT || k.hazardT || k.recoveryT || k.z>22)continue;
           const x=k.x-o.x,y=k.y-o.y;
-          if(Math.abs(x*p.dx+y*p.dy)>23 || Math.abs(y*p.dx-x*p.dy)>(o.kind===1?31:23))continue;
+          if(Math.abs(x*p.dx+y*p.dy)>23 || Math.abs(y*p.dx-x*p.dy)>(o.train?217:o.kind===1?31:23))continue;
           k.hazardT=.8;
           if(k.shield){k.shield=false;k.events.push('shield_pop')}
           else{
@@ -639,7 +660,7 @@ export class RaceScene {
       angleLerp(k.heading,travel,k.drift ? .55 : .18), path, speed*.32);
     cam.angle = angleLerp(cam.angle, aim, damp(this.calm ? 11 : 7.5, dt));
     const lean = this.calm ? 0 : clamp(k.steerVis, -1, 1) * speed * 0.032;
-    const road = this.track.samples?.[k.sampleIdx];
+    const road = k.branch?.points[Math.floor(k.branchU)]||this.track.samples?.[k.sampleIdx];
     cam.bank += ((this.calm ? 0 : lean + (road?.bank || 0)*.32) - cam.bank) * damp(4, dt);
     cam.boost += ((!this.calm && k.boostT > 0 ? 1 : 0) - cam.boost) * damp(6, dt);
     // Start looking at the gate and settle behind the car before the lights.
@@ -711,6 +732,7 @@ export class RaceScene {
 
   goToSector(i){
     const k=this.player,v=this.views[0];
+    if(this.track.adventure)this.track.stage=i===this.track.shortcuts.length?3:1;
     k.safeIdx=this.sectors[i][1];
     k.recover(this.track);
     const target=this.sectors[i][2];
@@ -763,8 +785,10 @@ export class RaceScene {
       return {
         racer: k.racer,
         isPlayer: k.isPlayer,
+        crests:[...k.crests],
         playerNo: this.views.find(v => v.player === k)?.number,
         time,
+        out:k.out,
         estimated: k.finishTime == null,
         bestLap: k.lapTimes.length ? Math.min(...k.lapTimes) : null,
         lapTimes: k.lapTimes.slice(),

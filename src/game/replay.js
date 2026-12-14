@@ -4,7 +4,7 @@ import {angleLerp} from '../engine/math.js';
 const capacity=240;
 const CAMERAS=['AUTO','CHASE','TRACKSIDE','AERIAL','FRONT'];
 const fields=['x','y','z','zOff','heading','spinAngle','sampleIdx','steering','speed',
-  'trickAngle','trickDir','gliding','power','waveT','fallT','recoveryT','distance','roll','pitch','heave','vz','braking','shield','boostT','surface'];
+  'branch','branchU','out','trickAngle','trickDir','gliding','power','waveT','fallT','recoveryT','distance','roll','pitch','heave','vz','braking','shield','boostT','surface'];
 
 export class FinishTape {
   constructor(full=false){
@@ -14,7 +14,24 @@ export class FinishTape {
     this.frames=[];
     this.next=0;
     this.tick=0;
+    this.moments=[];
     this.elapsed=0;
+  }
+  mark(time){
+    if(time-(this.moments.at(-1)??-6)>5)this.moments.push(time);
+    if(this.moments.length>24)this.moments.shift();
+  }
+  highlights(){
+    if(!this.moments.length)return null;
+    const tape=new FinishTape(true);
+    tape.step=this.step;
+    tape.highlight=true;
+    const marks=this.moments.filter(t=>t<this.duration-4).slice(-4);
+    marks.push(this.duration-1);
+    tape.frames=this.frames.filter((_,i)=>marks.some(t=>Math.abs(i*this.step/60-t)<1.85));
+    tape.tick=tape.frames.length*this.step;
+    tape.next=tape.frames.length;
+    return tape;
   }
   get cameraName(){return CAMERAS[this.camera]}
   get shot(){return this.camera || 1+Math.floor(this.elapsed/3.5)%4}
@@ -55,6 +72,7 @@ export class FinishTape {
     const frame=this.frames[(this.next+n)%this.frames.length];
     if(!this.full || n<0 || n===this.frames.length-1)return frame;
     const next=this.frames[n+1], mix=cursor-n;
+    if(this.highlight && next.time-frame.time>.5)return frame;
     const blend=(a,b,keys)=>{
       const out={...a};
       for(const key of keys)if(Number.isFinite(a[key]) && Number.isFinite(b[key])){
