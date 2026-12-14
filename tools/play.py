@@ -17,8 +17,8 @@ class GameHandler(SimpleHTTPRequestHandler):
 
 
 def launch(version):
-    page = {'GT': GT, 'X': 'milestones/phase-x/'}.get(version, '')
-    target = page or '?build=world-tour'
+    page = {'GT': GT, 'Tour': 'milestones/world-tour/', 'X': 'milestones/phase-x/'}.get(version, '')
+    target = page or '?build=championship'
     port = 8000
     try:
         with urlopen(f'http://localhost:{port}/{page}index.html', timeout=1) as response:

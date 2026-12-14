@@ -37,6 +37,9 @@ export class Kart {
     this.boostT = 0;
     this.padCooldown = 0;
     this.surface = SURF.ROAD;
+    this.engine = 1;
+    this.rev = 0;
+    this.gear = 1;
     this.speedScale = 1;     // AI rubber-band hook
     // race progress
     this.sampleIdx = sampleIdx;
@@ -64,7 +67,7 @@ export class Kart {
   get airborne() { return this.z > 0; }
 
   get maxSpeed() {
-    let m = BASE_MAX_SPEED * this.racer.stats.speed * this.speedScale;
+    let m = BASE_MAX_SPEED * this.racer.stats.speed * this.speedScale * this.engine;
     if (this.boostT > 0) m *= 1.32;
     else if (this.airborne) { /* no surface penalty in the air */ }
     else if (this.surface === SURF.GRASS) m *= GRASS_SPEED;
@@ -138,7 +141,7 @@ export class Kart {
     }
 
     // ---- surface ----
-    this.surface = track.surfaceAt(this.x | 0, this.y | 0);
+    this.surface = track.surfaceAt(this.x | 0, this.y | 0, this.sampleIdx);
     // Damped spring in world units. The suspension absorbs landings and kerbs.
     const bump = this.surface===SURF.CURB ? .85 : this.surface===SURF.GRASS ? 1.3 : 0;
     const roadInput = this.airborne ? .65 : bump*Math.sin(this.distance*.16)*Math.min(1,Math.abs(this.speed)/100);
@@ -180,7 +183,7 @@ export class Kart {
         else if (this.drift.level === 1) { this.boostT = Math.max(this.boostT, 0.5); this.events.push('boost'); }
         this.drift = null;
       } else {
-        this.drift.charge += dt * (0.65 + Math.abs(ctl.steer) * 0.6);
+        this.drift.charge += dt * (0.76 + Math.abs(ctl.steer) * 0.55 + Math.max(0, -ctl.steer*this.drift.dir)*.19);
         const lvl = this.drift.charge >= 1.62 ? 2 : this.drift.charge >= .62 ? 1 : 0;
         if (lvl !== this.drift.level) {
           this.drift.level = lvl;
@@ -191,16 +194,17 @@ export class Kart {
 
     // ---- steering ----
     const speedMag = Math.hypot(this.vx, this.vy);
-    const rate = ctl.steer ? 7.5 - Math.min(3, speedMag / 90) : 10;
+    const reversing = ctl.steer*this.steering < 0;
+    const rate = !ctl.steer || reversing ? 13 : 9 - Math.min(3.7, speedMag / 78);
     this.steering += clamp(ctl.steer - this.steering, -rate * dt, rate * dt);
     const steer = this.isPlayer ? this.steering : ctl.steer;
-    const speedFactor = clamp(speedMag / 55, 0, 1) * (1 - clamp(speedMag / (BASE_MAX_SPEED * 1.4), 0, 1) * 0.35);
+    const speedFactor = (1 + .46*Math.max(0,this.engine-1)) * clamp(speedMag / 55, 0, 1) * (1 - clamp(speedMag / (BASE_MAX_SPEED * 1.4), 0, 1) * 0.35);
     if (this.airborne) {
       // heading locked in the air
     } else if (this.drift) {
       const d = this.drift.dir;
       // Countersteer opens the radius without cancelling a charged slide.
-      const turn = d * (1.16 + 0.59 * clamp(steer * d, -1, 1));
+      const turn = d * (1.10 + 0.66 * clamp(steer * d, -1, 1));
       this.heading += turn * TURN_RATE * 0.78 * speedFactor * dt;
     } else {
       const rev = this.speed < -5 ? -1 : 1;
@@ -218,6 +222,7 @@ export class Kart {
 
     if (ctl.brake > 0) this.boostT = 0;
     const cap = this.maxSpeed;
+    this.roadHeight=track.samples[this.sampleIdx].elevation||0;
     const slope = track.samples[this.sampleIdx].grade || 0;
     const bank = track.samples[this.sampleIdx].bank || 0;
     if (!this.airborne && speedMag > 30) lat -= bank*GRAVITY*dt;
@@ -227,10 +232,10 @@ export class Kart {
       // throttle only pushes below the cap, so the cap actually holds
       if (ctl.throttle > 0 && !ctl.brake && fwd < cap) {
         const launch = 1.23 - .39*fwd/cap + .13*this.draft;
-        fwd += (fwd < 0 ? BRAKE : ACCEL * launch) * ctl.throttle * dt;
+        fwd += (fwd < 0 ? BRAKE : ACCEL * launch * Math.sqrt(this.engine)) * ctl.throttle * dt;
       }
       if (ctl.brake > 0) {
-        if (fwd > 5) fwd = Math.max(0, fwd - BRAKE * ctl.brake * dt);
+        if (fwd > 5) fwd = Math.max(0, fwd - BRAKE * ctl.brake * dt * (this.drift ? .72 : 1 + .16*speedMag/230));
         else {
           if (!ctl.throttle) this.reverseHold += dt;
           fwd = this.reverseHold < .24 ? 0 : Math.max(fwd - 165 * ctl.brake * dt, -REVERSE_MAX);
@@ -244,6 +249,10 @@ export class Kart {
     if (this.spinT > 0) fwd *= Math.exp(-2.4 * dt); // spinning sheds speed fast
     if (fwd > cap) fwd += (cap - fwd) * Math.min(1, 6 * dt);
 
+    const range = Math.min(1,Math.abs(fwd)/(BASE_MAX_SPEED*this.engine*this.racer.stats.speed));
+    this.gear = fwd < -1 ? -1 : Math.min(6,1+Math.floor(range*5.2));
+    const rpm = this.boostT>0 ? 1 : .14 + .82*(this.gear===1 ? range*5.2 : .5+.5*(range*5.2%1));
+    this.rev += (rpm-this.rev)*Math.min(1,dt*13);
     // lateral grip (drifting slides, grass/dirt slide a bit, air has none)
     let gripRate = 9 * grip;
     if (this.airborne) gripRate = 0.1;
@@ -251,6 +260,7 @@ export class Kart {
     else if (this.drift) gripRate = (3.3+Math.max(0,-steer*this.drift.dir)*1.65) * grip;
     else if (this.surface === SURF.GRASS) gripRate = 4.5;
     else if (this.surface === SURF.DIRT) gripRate = 6;
+    if (this.wet && !this.airborne) gripRate *= .91;
     lat *= Math.exp(-gripRate * dt);
     // drifting flings you outward slightly
     if (this.drift) lat -= this.drift.dir * 36 * dt;
@@ -269,8 +279,8 @@ export class Kart {
     // barrier with some restitution and scrape losses
     const lateral=track.samples[this.sampleIdx];
     const side=Math.sign((this.y-lateral.y)*lateral.dx-(this.x-lateral.x)*lateral.dy);
-    if (track.surfaceAt(this.x, this.y) === SURF.WALL ||
-        track.surfaceAt(this.x-side*lateral.dy*9,this.y+side*lateral.dx*9)===SURF.WALL) {
+    if (track.surfaceAt(this.x, this.y,this.sampleIdx) === SURF.WALL ||
+        track.surfaceAt(this.x-side*lateral.dy*9,this.y+side*lateral.dx*9,this.sampleIdx)===SURF.WALL) {
       const sm = track.samples[this.sampleIdx];
       const px = -sm.dy, py = sm.dx; // lateral unit vector
       const latOff = (this.x - sm.x) * px + (this.y - sm.y) * py;
@@ -388,7 +398,7 @@ export function resolveKartCollisions(karts) {
   for (let i = 0; i < karts.length; i++) {
     for (let j = i + 1; j < karts.length; j++) {
       const a = karts[i], b = karts[j];
-      if (Math.abs(a.z - b.z) > 10) continue;
+      if (Math.abs(a.z+(a.roadHeight||0)-b.z-(b.roadHeight||0)) > 10) continue;
       let dx = b.x - a.x, dy = b.y - a.y;
       let d = Math.hypot(dx, dy);
       if (d >= R || d === 0) continue;

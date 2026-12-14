@@ -1,11 +1,12 @@
 import {input} from '../engine/input.js';
 import {clamp,formatTime} from '../engine/math.js';
-import {RaceScene} from '../game/race.js';
-import {MenuScene,ModeSelectScene,SelectScene,TrackSelectScene,OptionsScene,ControlsScene,CreditsScene,CupScene,CareerScene,MENU_ITEMS,CONTROL_ROWS} from '../game/scenes.js';
+import {CUPS,ACHIEVEMENTS} from '../game/career.js';
+import {RaceScene,PAUSE_ITEMS} from '../game/race.js';
+import {MenuScene,ModeSelectScene,SelectScene,TrackSelectScene,CupSelectScene,OptionsScene,ControlsScene,CreditsScene,CupScene,CareerScene,MENU_ITEMS,CONTROL_ROWS} from '../game/scenes.js';
 import {RACERS,TRACKS,PAINTS,MODES} from '../game/data.js';
 
 const yellow='#ffdb37', aqua='#72f9ff', ink='#0d1933', panel='rgba(10,22,47,.88)';
-const place=['1st','2nd','3rd','4th'];
+const place=['1st','2nd','3rd','4th','5th','6th','7th','8th'];
 const action=name=>input.pressed.add(name);
 const next=()=>action('start'),back=()=>action('back');
 
@@ -15,15 +16,33 @@ export class Interface {
     this.canvas=document.getElementById('hud');
     this.ctx=this.canvas.getContext('2d');
     this.classic=document.getElementById('classic');
+    this.rear=[1,2].map(i=>{
+      const button=document.getElementById('rear'+i);
+      button.addEventListener('click',()=>{
+        action(i===1?'rear':'p2rear');
+        button.blur();
+      });
+      return button;
+    });
     this.hits=[];
     const hit=e=>this.hits.find(h=>e.clientX>=h.x&&e.clientX<=h.x+h.w&&e.clientY>=h.y&&e.clientY<=h.y+h.h);
-    this.canvas.addEventListener('pointermove',e=>{this.canvas.style.cursor=hit(e)?'pointer':'default'});
+    this.canvas.addEventListener('pointermove',e=>{
+      const f=game.scene.photo;
+      if(f && this.canvas.hasPointerCapture(e.pointerId)){
+        f.yaw+=e.movementX*.005;
+        f.pitch=clamp(f.pitch-e.movementY*.005,-1.54,1.54);
+      }
+      this.canvas.style.cursor=hit(e)?'pointer':f?'grab':'default';
+    });
     this.canvas.addEventListener('pointerdown',e=>{
       e.preventDefault();
       const target=hit(e);
       if(target)target.run();
+      else if(game.scene.photo)this.canvas.setPointerCapture(e.pointerId);
     });
-    this.canvas.addEventListener('wheel',e=>{if(game.scene instanceof SelectScene || game.scene instanceof TrackSelectScene) action(e.deltaY<0?'left':'right')});
+    this.canvas.addEventListener('wheel',e=>{
+      if(game.scene.photo)game.scene.photo.fov=clamp(game.scene.photo.fov+e.deltaY*.04,22,95);
+      if(game.scene instanceof SelectScene || game.scene instanceof TrackSelectScene) action(e.deltaY<0?'left':'right')});
   }
   text(label,x,y,size,color='white',align='left',width=999,italic=false){
     const c=this.ctx;
@@ -60,13 +79,38 @@ export class Interface {
     document.getElementById('loading').hidden=true;
     this.classic.hidden=!(s instanceof MenuScene);
     document.getElementById('previous').hidden=this.classic.hidden;
+    document.getElementById('tour').hidden=this.classic.hidden;
+    this.rear.forEach((b,i)=>{
+      const active=s instanceof RaceScene && !s.paused && !s.flyby && s.mode!=='demo' && !!s.views[i];
+      if(b.hidden===active)b.hidden=!active;
+      if(!active)return;
+      const w=s.vertical?W/2:W,h=s.split&&!s.vertical?H/2:H;
+      const scale=Math.min(1.4,w/490,h/365);
+      b.style.right=((s.vertical&&!i?w:0)+14*scale)+'px';
+      b.style.top=((s.split&&!s.vertical&&i?h:0)+82*scale)+'px';
+      const rear=s.views[i].rear;
+      if(b.getAttribute('aria-pressed')!==String(rear)){
+        b.setAttribute('aria-pressed',String(rear));
+        b.textContent=rear?'Front view':'Rear view';
+      }
+    });
     c.setTransform(ratio,0,0,ratio,0,0);
     c.clearRect(0,0,W,H);
     this.hits=[];
+    if(s.photo){
+      this.button('SAVE PNG',12,12,136,39,next,true);
+      this.button('BACK',W-114,12,102,39,back);
+      return;
+    }
     if(s.replay){
       const tape=s.replay;
-      this.slab(14,16,174,42);
-      this.text('FINISH REPLAY',32,38,17,yellow);
+      this.slab(14,16,Math.min(174,W-150),42);
+      this.text(tape.full?'RACE REPLAY':'FINISH REPLAY',26,38,17,yellow,'left',Math.min(150,W-180));
+      this.slab(W/2-108,H-104,216,32);
+      this.text(formatTime(tape.elapsed)+' / '+formatTime(tape.duration),W/2,H-88,16,aqua,'center',195);
+      this.button(tape.paused?'PLAY':'PAUSE',W/2-55,H-66,110,41,()=>action('pause'),true);
+      this.button('-5s',W/2-140,H-66,76,41,()=>action('left'));
+      this.button('+5s',W/2+64,H-66,76,41,()=>action('right'));
       this.button('BACK',W-127,16,113,42,back,true);
       c.fillStyle=yellow;c.fillRect(0,H-5,W*tape.elapsed/tape.duration,5);
     }else if(s instanceof RaceScene){
@@ -87,7 +131,7 @@ export class Interface {
         const scale=Math.min(W/380,H/360,1.3);
         c.save();c.translate(W/2,H/2);c.scale(scale,scale);
         this.text('PAUSED',0,-105,45,'white','center',300,true);
-        ['RESUME','RESTART','QUIT TO MENU'].forEach((label,i)=>this.button(label,-150,-57+58*i,300,50,()=>{s.pauseSel=i;next()},s.pauseSel===i));
+        PAUSE_ITEMS.forEach((label,i)=>this.button(label,-150,-65+56*i,300,50,()=>{s.pauseSel=i;next()},s.pauseSel===i));
         c.restore();
       }else if(s.mode!=='demo'){
         const n=Math.min(42,W*.08,H*.12);
@@ -137,7 +181,7 @@ export class Interface {
       this.text('GP',-2,64,100,yellow,'left',160,true);
       this.slab(163,31,115,64,'#f64732');
       this.text('3D',219,66,56,'white','center',100,true);
-      this.text('WORLD TOUR',164,117,20,'white','left',181,true);
+      this.text('CHAMPIONSHIP EDITION',7,117,20,'white','left',303,true);
       c.restore();
       MENU_ITEMS.forEach((l,i)=>this.button(l,start+(i===0?10:0),(tall?-136:-81)+i*68,345,57,()=>choose(i),s.sel===i));
     }else if(s instanceof ModeSelectScene){
@@ -160,26 +204,38 @@ export class Interface {
         this.text(stat.toUpperCase(),-170,100+35*i,18);
         this.slab(-69,93+35*i,232,13,ink);this.slab(-69,93+35*i,(r.stats[stat]-.6)*455,13,aqua);
       });
-      go(s.mode==='vs'&&!s.first?'PLAYER 2':'CIRCUITS',177);
+      go(s.mode==='vs'&&!s.first?'PLAYER 2':s.mode==='cup'?'CUPS':'CIRCUITS',177);
+    }else if(s instanceof CupSelectScene){
+      heading(s.building?'CUSTOM CUP':'GRAND PRIX');
+      if(s.building){
+        TRACKS.forEach((tr,i)=>{
+          const slot=s.order.indexOf(i);
+          this.button(tr.name,start,-165+i*47,380,43,()=>choose(i),s.sel===i,slot<0?'+':'#'+(slot+1));
+        });
+        this.button('START CUP',start,178,380,53,()=>choose(TRACKS.length),s.sel===TRACKS.length,s.order.length+' ROUNDS');
+      }else{
+        CUPS.forEach(({name,order},i)=>this.button(name,start,-142+i*65,380,58,()=>choose(i),s.sel===i,order?order.length+' RACES':'BUILD'));
+        txt(game.prefs.engine+'cc    /    '+(game.prefs.mirror?'MIRROR':'STANDARD'),220,20,aqua);
+      }
     }else if(s instanceof TrackSelectScene || s.page==='map'){
       const cup=s.page==='map',tr=cup?game.cup.next:TRACKS[s.sel];
-      heading(cup?'ROUND '+(game.cup.round+1)+' / '+TRACKS.length:'CIRCUIT '+(s.sel+1)+' / '+TRACKS.length);
+      heading(cup?'ROUND '+(game.cup.round+1)+' / '+game.cup.order.length:'CIRCUIT '+(s.sel+1)+' / '+TRACKS.length);
       this.map(tr.id,0,-48,210);
       if(cup)txt(tr.name,96,30,yellow);
       else pair(tr.name,69,'left','right');
       if(s.mode==='tt'){
         const book=game.bookFor(tr.id);
         this.button('GHOST',start,140,380,42,()=>action('ghost'),false,book.mode);
-      }else txt(game.prefs.laps+' LAP'+(game.prefs.laps===1?'':'S')+'    /    '+game.prefs.difficulty,160,18,aqua);
+      }else txt(game.prefs.engine+'cc   /   '+(game.prefs.mirror?'MIRROR   /   ':'')+game.prefs.laps+' LAP'+(game.prefs.laps===1?'':'S')+'    /    '+game.prefs.difficulty,160,18,aqua);
       go('START RACE',194);
     }else if(s instanceof OptionsScene){
       heading('OPTIONS');
-      s.rows().forEach((r,i)=>this.button(r.label,start,-167+i*43,380,39,()=>choose(i),s.sel===i,r.value));
+      s.rows().forEach((r,i)=>this.button(r.label,start,-163+i*38,380,35,()=>choose(i),s.sel===i,r.value));
     }else if(s instanceof ControlsScene){
       txt('CONTROLS',-275,38,yellow);
       CONTROL_ROWS.forEach(([key,desc],i)=>{
-        this.text(key,-278,-231+i*24,16,aqua);
-        this.text(desc,-65,-231+i*24,16);
+        this.text(key,-278,-234+i*21,16,aqua);
+        this.text(desc,-65,-234+i*21,16);
       });
       txt('Time Trial: G  /  Copy or paste ghost on circuit select',235,17);
     }else if(s instanceof CreditsScene){
@@ -188,17 +244,23 @@ export class Interface {
       txt('3D graphics powered by Three.js',76,18,aqua);
     }else if(s instanceof CareerScene){
       const stats=game.career.stats;
-      txt('CAREER',-240,44,yellow);
-      txt(stats.races+' races      '+stats.wins+' wins      '+stats.laps+' laps      '+stats.cups+' cups',-163);
-      txt(stats.medals[0]+' gold     '+stats.medals[1]+' silver     '+stats.medals[2]+' bronze',-116,21,aqua);
-      ['CIRCUIT','RACE','TRIAL'].forEach((v,i)=>this.text(v,[-270,-10,144][i],-63,18,yellow));
+      txt('CAREER   /   '+game.prefs.engine+'cc'+(game.prefs.mirror?' MIRROR':''),-262,34,yellow);
+      txt(stats.races+' races      '+stats.wins+' wins      '+stats.laps+' laps      '+stats.cups+' cups',-213);
+      txt(stats.medals[0]+' gold     '+stats.medals[1]+' silver     '+stats.medals[2]+' bronze',-175,21,aqua);
+      ['CIRCUIT','RACE','TRIAL'].forEach((v,i)=>this.text(v,[-270,-10,144][i],-131,18,yellow));
       TRACKS.forEach((tr,i)=>{
-        this.text(tr.name,-270,-20+i*41,20,'white','left',238);
-        ['-race','-tt'].forEach((k,j)=>this.text(formatTime(stats.records[tr.id+k]?.time),j?144:-10,-20+i*41,22));
+        this.text(tr.name,-270,-94+i*35,20,'white','left',238);
+        ['-race','-tt'].forEach((k,j)=>this.text(formatTime(stats.records[game.recordKey(tr.id)+k]?.time),j?144:-10,-94+i*35,22));
       });
+      ACHIEVEMENTS.forEach((name,i)=>this.text(name,-193+193*(i%3),175+42*Math.floor(i/3),17,
+        stats.awards.includes(name)?yellow:'#99a6be','center',170,true));
     }else if(s.page==='podium'){
-      txt('GRAND PRIX',-265,43,yellow);txt(game.cup.rows[0].racer.name+' WINS',-213,29);
-      txt(game.cup.rows.findIndex(r=>r.isPlayer)+1+' / 4    YOUR RESULT',119,20);
+      if(!game.prefs.reducedMotion)for(let j=0;j<75;j++){
+        c.fillStyle=[yellow,aqua,'#ff532f'][j%3];
+        c.fillRect(Math.sin(j*1.83)*W/scale/2,((j*59+s.t*112)%(H/scale))-H/scale/2,5,9);
+      }
+      txt(game.cup.name,-265,43,yellow);txt(game.cup.rows[0].racer.name+' WINS',-213,29);
+      txt(game.cup.rows.findIndex(r=>r.isPlayer)+1+' / 8    YOUR RESULT',119,20);
       go('MAIN MENU',165);this.button('NEW CUP',start,226,380,44,()=>action('recover'));
     }else{
       const drivers=s.standings||game.cup.rows;
@@ -211,12 +273,12 @@ export class Interface {
           c.translate(-80*(1-reveal)**2,0);
           c.globalAlpha=reveal;
         }
-        const y=-141+i*57;
-        this.slab(-270,y,540,49,d.isPlayer?'#204c78':panel);
-        this.text(place[i],-243,y+26,24,yellow,'left',76,true);
-        this.text(d.racer.name+(d.playerNo?'   P'+d.playerNo:''),-156,y+26,22);
+        const y=-167+i*38;
+        this.slab(-270,y,540,35,d.isPlayer?'#204c78':panel);
+        this.text(place[i],-243,y+18,21,yellow,'left',76,true);
+        this.text(d.racer.name+(d.playerNo?'   P'+d.playerNo:''),-156,y+18,19);
         const time=(d.estimated?'EST  ':'')+formatTime(d.time);
-        this.text(s.standings?time:'+'+d.gain+'    '+d.points+' PTS',243,y+26,21,aqua,'right');
+        this.text(s.standings?time:'+'+d.gain+'    '+d.points+' PTS',243,y+18,18,aqua,'right');
         c.restore();
       });
       if(s.mode==='tt'){
@@ -225,7 +287,8 @@ export class Interface {
         txt((d.newBest?'NEW BEST   ':'BEST   ')+formatTime(d.bestLap),91,22,yellow);
       }
       if(s.standings)this.button('REMATCH',start,143,380,48,()=>action('recover'));
-      if(s.tape?.duration)this.button('FINISH REPLAY',34,274,228,38,()=>action('replay'));
+      if(s.tape?.duration)this.button('FINISH REPLAY',-119,274,187,38,()=>action('replay'));
+      if(s.fullTape?.duration)this.button('FULL REPLAY',79,274,188,38,()=>action('fullReplay'));
       go();
     }
     if(!(s instanceof MenuScene || s instanceof OptionsScene) && s.page!=='podium'){
@@ -258,7 +321,7 @@ export class Interface {
     if(s.flyby>0){
       c.fillStyle=ink;
       c.fillRect(0,0,w,20);c.fillRect(0,h-20,w,20);
-      this.text('WORLD TOUR    /    '+s.game.sky,26,46,17,'white','left',w-52,true);
+      this.text(s.game.prefs.engine+'cc    /    '+(s.track.mirror?'MIRROR    /    ':'')+s.game.sky,26,46,17,'white','left',w-52,true);
       const width=Math.min(w-130,400);
       this.slab(0,h-104,width,82);
       this.text(s.track.name,29,h-62,35,yellow,'left',width-60,true);
@@ -269,7 +332,7 @@ export class Interface {
     if(s.mode==='tt')this.text('TRIAL',84,47,31,yellow,'center',108,true);
     else{
       this.text(place[s.positionOf(k)],29,47,39,yellow,'left',75,true);
-      this.text(s.split?'P'+v.number:s.mode==='cup'?'R'+(s.game.cup.round+1):'/4',123,48,18,'white','center');
+      this.text(s.split?'P'+v.number:s.mode==='cup'?'R'+(s.game.cup.round+1):'/8',123,48,18,'white','center');
     }
     this.slab(w-170,14,157,60);
     this.text('LAP',w-148,46,17,aqua);
@@ -292,7 +355,9 @@ export class Interface {
     this.slab(w-193,h-98,174,75);
     this.text(speed,w-83,h-59,47,'white','right',91,true);
     this.text(k.speed<-1?'REV':'KM/H',w-73,h-48,14,aqua);
-    for(let j=0;j<20;j++)this.slab(w-173+j*7,h-90,5,8,speed>j*10?(j<15?aqua:yellow):'#45547b');
+    const rev=s.phase==='countdown'&&v.gas ? .85+.1*Math.sin(s.time*28):k.rev;
+    this.text('G'+(k.gear<0?'R':k.gear),w-73,h-67,15,yellow);
+    for(let j=0;j<20;j++)this.slab(w-173+j*7,h-90,5,8,rev*20>j?(j<15?aqua:j<18?yellow:'#ff5033'):'#45547b');
     if(k.draft>.1 && !k.drift && k.boostT<=0){
       this.slab(w-186,h-134,170,29);
       this.text('DRAFT',w-170,h-119,14,aqua);
@@ -304,8 +369,15 @@ export class Interface {
       this.slab(w-108,h-124,78*clamp(k.drift?k.drift.charge/1.62:k.boostT/1.2,0,1),10,k.drift?.level===2?yellow:aqua);
     }
     let msg=k.finished?'FINISH':k.wrongWayT>1.2?'WRONG WAY':v.messageT>0?v.message:'';
-    if(s.phase==='countdown')msg=String(clamp(Math.ceil(s.countdownT),1,3));
-    if(msg)this.text(msg,w/2,h*.31,54,yellow,'center',340,true);
+    if(s.phase==='countdown'||s.raceTime<.55){
+      this.slab(w/2-70,66,140,39,ink);
+      for(let i=0;i<3;i++){
+        c.beginPath();c.arc(w/2+36*(i-1),85,12,0,7);
+        c.fillStyle=s.countdownT<=0?'#42ff79':s.countdownT<3-i?'#ff4639':'#49516c';
+        c.fill();
+      }
+    }
+    if(msg)this.text(msg,w/2,Math.max(h*.31,136),54,yellow,'center',340,true);
     if(s.mode==='demo')this.button('MENU',w/2-65,h-70,130,45,next,true);
   }
 }

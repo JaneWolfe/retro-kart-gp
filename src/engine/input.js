@@ -19,6 +19,10 @@ const KEYMAP = {
   KeyF: 'fullscreen',
   KeyC: 'camera',
   KeyG: 'ghost',
+  KeyB: 'rear',
+  KeyN: 'p2rear',
+  KeyH: 'photo',
+  KeyL: 'fullReplay',
   KeyV: 'replay',
   KeyW: 'p2up',
   KeyS: 'p2down',
@@ -33,7 +37,7 @@ const KEYMAP = {
 
 // Gamepad mapping (standard layout):
 //   left stick X / dpad -> steer + menu nav, A -> select + gas, B -> back +
-//   brake, X/Y -> item, bumpers -> drift, RT/LT -> gas/brake, Start -> pause.
+//   brake, X -> item, Y -> rear, bumpers -> drift, RT/LT -> gas/brake, Start -> pause.
 // 'accel'/'brake' are race-only aliases so A/B can also mean select/back
 // in menus without scrolling them.
 const GP_DEADZONE = 0.35;
@@ -118,7 +122,8 @@ class Input {
       if (b(13)) next.add('down');
       if (b(0)) { next.add('start'); next.add('accel'); }
       if (b(1)) next.add('brake'); // brake only — 'back' would pause mid-race
-      if (b(2) || b(3)) next.add('item');
+      if (b(2)) next.add('item');
+      if (b(3)) next.add('rear');
       if (b(4) || b(5)) next.add('drift');
       this.stop = gp.buttons[6]?.value ?? Number(b(6));
       this.gas = gp.buttons[7]?.value ?? Number(b(7));

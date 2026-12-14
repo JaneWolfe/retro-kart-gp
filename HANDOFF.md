@@ -1,4 +1,17 @@
-# Retro Kart GP 3D: World Tour (AH)
+# Championship Edition (AI to AR)
+
+Use Play 3D.command for the root game. The championship branch is
+`codex/championship-edition`; do not deploy it from main for playtesting.
+World Tour now runs from milestones/world-tour/ via Play World Tour.command.
+Championship uses separate retro-kart-championship- save keys.
+
+- Track samples and hints distinguish Neon Harbor's two crossing levels.
+  Pass sampleIdx to elevationAt and surfaceAt for moving objects.
+- Crown Heights uses moveBridge(time) for physics and rendered replay poses.
+- FinishTape(true) holds the bounded full race; FinishTape() holds the finish.
+- See the root README and TEST_CHECKLIST for current controls and checks.
+
+## Historical: World Tour (AH)
 
 Run Play 3D.command. The 3D game in the root is World Tour. Its local saves
 use retro-kart-tour- keys. Play Phase X.command and Play GT.command open

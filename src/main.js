@@ -11,13 +11,13 @@ import { Career, Championship } from './game/career.js';
 import { RaceScene } from './game/race.js';
 import { GhostBook } from './game/ghost.js';
 
-const PREFS_KEY = 'retro-kart-tour-prefs';
+const PREFS_KEY = 'retro-kart-championship-prefs';
 
 const game = {
   display: {mode:'wide',toggleFullscreen(){document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen?.()}},
   prefs: {
     displayMode: 'wide', quality:'AUTO', musicVol: 0.7, sfxVol: 0.8, muted: false,
-    difficulty: 'NORMAL', laps: 3, reducedMotion: false,
+    difficulty: 'NORMAL', engine:100, mirror:false, customCup:[], laps: 3, reducedMotion: false,
     sky: 'AUTO', weather: 'AUTO', paint: {},
   },
   scene: null,
@@ -29,7 +29,12 @@ const game = {
   books: new Map(),
   demoIndex: 0,
 
+  recordKey(id) {
+    return id + '-' + this.prefs.engine + (this.prefs.mirror ? '-mirror' : '');
+  },
+
   bookFor(id) {
+    id = this.recordKey(id);
     if (!this.books.has(id)) this.books.set(id, new GhostBook(id));
     return this.books.get(id);
   },
@@ -39,8 +44,9 @@ const game = {
   },
 
   loadTrack(id) {
-    if (this.track?.id !== id) {
-      this.track = buildTrack(id);
+    if (this.track?.recordKey !== this.recordKey(id)) {
+      this.track = buildTrack(id, this.prefs.mirror);
+      this.track.recordKey = this.recordKey(id);
       this.ghosts = this.bookFor(id);
     }
     this.rebuildSky();
@@ -54,8 +60,8 @@ const game = {
 
   endDemo() { this.quitToMenu(); },
 
-  startCup(racerId, first) {
-    this.cup = new Championship(first);
+  startCup(racerId, first, name) {
+    this.cup = new Championship(first, name);
     this.loadTrack(this.cup.next.id);
     this.startRace(racerId, 'cup');
   },
@@ -76,6 +82,7 @@ const game = {
     if (cup) cup.score(standings);
     const saved = this.career.finish(this.track, standings, mode, cup);
     this.setScene(cup ? new CupScene(this, racerId) : new ResultsScene(this, standings, racerId, mode));
+    if (saved && this.career.earned.length) this.toast(this.career.earned.join(' / '));
     if (!saved) this.toast('CAREER - SESSION ONLY');
   },
 

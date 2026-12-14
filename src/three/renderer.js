@@ -20,6 +20,16 @@ function effects(scene,track){
   const boxes=pool(scene,track.itemBoxes.length,new T.BoxGeometry(15,15,15),new T.MeshBasicMaterial({map:boxMap}));
   const oils=pool(scene,20,new T.CylinderGeometry(15,15,.55,20),new T.MeshPhongMaterial({color:0x170e2c,specular:0x985df0}));
   const pucks=pool(scene,12,new T.CylinderGeometry(7,7,5,18),new T.MeshPhongMaterial({color:0xff4621,emissive:0x991400}));
+  const obstacles=Array.from({length:2},()=>{
+    const root=new T.Group();
+    scene.add(root);
+    for(const [y,h,r,color] of [[2,4,9,0x242243],[8,8,7.5,0xff4215],[14,4,7,0xffeda5],[18,4,6.5,0xff4215]]){
+      const piece=mesh(root,new T.CylinderGeometry(r-.4,r,h,10),new T.MeshPhongMaterial({color}));
+      piece.position.y=y;
+      piece.castShadow=true;
+    }
+    return root;
+  });
   const particles=new T.InstancedMesh(new T.BoxGeometry(1,1,1),new T.MeshBasicMaterial(),560);
   particles.frustumCulled=false;
   scene.add(particles);
@@ -64,13 +74,20 @@ function effects(scene,track){
           const p=items?.[i];
           o.visible=!!p && !(p.respawn>0);
           if(!o.visible)return;
-          o.position.set(p.x,track.elevationAt(p.x,p.y)+height,p.y);
+          o.position.set(p.x,track.elevationAt(p.x,p.y,p.sampleIdx)+height,p.y);
           if(list===boxes){
             o.position.y+=Math.sin(t*3+i)*2;
             o.rotation.set(.28,t*2,.22);
           }
         });
       };
+      objects(obstacles,r?.obstacles,0);
+      for(const [i,o] of obstacles.entries())if(o.visible){
+        const hit=r.obstacles[i].cooldown;
+        o.visible=hit<.4;
+        o.scale.y=1-hit/.4;
+        o.rotation.y=t*4;
+      }
       objects(boxes,r?.itemsEnabled?(r.boxes||track.itemBoxes):null,12);
       objects(oils,r?.oils,.75);objects(pucks,r?.pucks,3.5);
       for(const o of boxes)if(o.visible)o.scale.setScalar(1+.075*Math.sin(t*5+o.position.x));
@@ -90,7 +107,7 @@ function effects(scene,track){
           const angle=Math.atan2(p.vy,p.vx);
           for(let j=1;j<5;j++){
             const x=p.x-j*7*Math.cos(angle),z=p.y-j*7*Math.sin(angle);
-            particle(x,track.elevationAt(x,z)+3,z,7,4-j*.8,6-j,j<3?'#ffcf39':'#ff643b',-angle);
+            particle(x,track.elevationAt(x,z,p.sampleIdx)+3,z,7,4-j*.8,6-j,j<3?'#ffcf39':'#ff643b',-angle);
           }
         }
         for(const pt of r.particles){
@@ -110,7 +127,7 @@ function effects(scene,track){
           const angle=Math.atan2(b.y-a.y,b.x-a.x);
           for(const side of [-8,8]){
             const x=a.x-Math.sin(angle)*side,z=a.y+Math.cos(angle)*side;
-            particle(x,track.elevationAt(x,z)+.36,z,7,.15,1.8,'#444456',-angle);
+            particle(x,track.elevationAt(x,z,a.sampleIdx)+.36,z,7,.15,1.8,'#444456',-angle);
           }
         }
         if(r.phase==='finished' && !r.calm){
@@ -137,13 +154,13 @@ export class Renderer {
     this.elapsed=0;
   }
   setup(game){
-    const key=game.track.id+game.sky;
+    const key=game.track.id+game.track.mirror+game.sky;
     if(this.key===key)return;
-    if(this.env)dispose(this.env.scene);
+    if(this.env){this.env.release();dispose(this.env.scene)}
     this.key=key;
     this.env=world(game.track,game.sky);
     const scene=this.env.scene;
-    this.cars=Array.from({length:5},(_,i)=>new Car(scene,i===4,this.env.reflection));
+    this.cars=Array.from({length:9},(_,i)=>new Car(scene,i===8,this.env.reflection));
     this.fx=effects(scene,game.track);
     this.headlamp=new T.SpotLight(0xfff6c2,54000,360,.54,.64,1.85);
     scene.add(this.headlamp,this.headlamp.target);
@@ -179,11 +196,13 @@ export class Renderer {
     const {scene,sun,dome}=this.env;
     const {camera,webgl:w}=this;
     const track=game.track;
-    this.env.animate(t);
+    const weather=race?.weather||game.weather;
+    track.moveBridge(race?.time??t);
+    this.env.animate(t,weather);
     this.fx.update(race,t);
     if(race){
       this.cars.forEach((car,i)=>{
-        const k= i===4?race.ghost?.kart:race.karts[i];
+        const k= i===8?race.ghost?.kart:race.karts[i];
         car.root.visible=!!k;
         if(k)car.drive(k,track,game.prefs,t);
       });
@@ -200,40 +219,50 @@ export class Renderer {
         car.root.position.set(p.x+(i?25:0),.5,p.y+(i===1?-31:i===2?31:0));
         car.root.rotation.set(0,Math.PI/2+(s instanceof SelectScene?t*.42:0),0);
         car.body.rotation.set(0,0,0);
-        car.body.position.y=0;
         car.driver.rotation.set(0,Math.sin(t*1.6)*.2,0);
         car.shadow.position.y=.018;
         car.shadow.material.opacity=1;
         car.lamp.color.setHex(0xfe2041);
-        car.fire.visible=car.bubble.visible=false;
+        car.fire.visible=car.bubble.visible=car.glow.visible=false;
+        car.steeringWheel.rotation.z=-.23;
+        car.body.position.y=s instanceof SelectScene ? .008*Math.cos(t*3):0;
         for(const wheel of car.wheels)wheel.pivot.rotation.y=wheel.front?-.15:0;
       });
     }
-    const views=race?race.views:[null];
-    const vertical=race?.vertical;
+    const photo=race?.photo;
+    const views=photo?[race.views[0]]:race?race.views:[null];
+    const split=race?.split&&!photo;
+    const vertical=split&&race.vertical;
+    this.env.reflectLake(w,!low);
     w.setScissorTest(true);
     for(let i=0;i<views.length;i++){
       const view=views[i];
-      const W=vertical?Math.floor(this.w/2):this.w,H=race?.split&&!vertical?Math.floor(this.h/2):this.h;
-      const x=i&&vertical?W:0,y=!i&&race?.split&&!vertical?H:0;
+      const W=vertical?Math.floor(this.w/2):this.w,H=split&&!vertical?Math.floor(this.h/2):this.h;
+      const x=i&&vertical?W:0,y=!i&&split&&!vertical?H:0;
       w.setViewport(x,y,W,H);w.setScissor(x,y,W,H);
       camera.aspect=W/H;
       camera.clearViewOffset();
       let focus=this.cars[0].root.position;
       this.headlamp.visible=false;
-      this.fx.weather(view,game.weather,t,low);
+      this.fx.weather(view,weather,t,low);
       if(view){
         const {player:k,cam}=view;
-        const a=cam.angle;
-        const z=track.elevationAt(k.x,k.y);
+        const rear=view.rear && !race.flyby;
+        const a=rear?k.heading+Math.PI:cam.angle;
+        const z=track.elevationAt(k.x,k.y,k.sampleIdx);
         focus=this.cars[view.carIndex??i].root.position;
         const speed=clamp(k.speed/240,0,1);
         const dx=Math.cos(a),dz=Math.sin(a);
         camera.position.set(cam.x,cam.height,cam.y);
+        if(rear){
+          const arm=track.cameraClearance(k.x,k.y,dx,dz,84);
+          const x=k.x-dx*arm,y=k.y-dz*arm;
+          camera.position.set(x,Math.max(z-6,track.elevationAt(x,y,k.sampleIdx))+35+k.z*.5,y);
+        }
         camera.fov=clamp(56+(race.calm?0:speed*5+cam.boost*6)+Math.max(0,1.2-W/H)*20,48,81);
-        const look=track.elevationAt(k.x+dx*75,k.y+dz*75);
+        const look=track.elevationAt(k.x+dx*75,k.y+dz*75,k.sampleIdx);
         camera.lookAt(k.x+dx*67,z+14+(look-z)*.58+k.z*.5,k.y+dz*67);
-        camera.rotateZ(-cam.bank);
+        camera.rotateZ(rear?0:-cam.bank);
         if(race.flyby>0){
           camera.lookAt(cam.x+dx*190,13,cam.y+dz*190);
           camera.fov=49+race.flyby*6;
@@ -246,12 +275,18 @@ export class Renderer {
         }
         if(game.sky==='NIGHT'||view.tunnelT>.1){
           this.headlamp.visible=true;
-          this.headlamp.position.set(k.x+dx*18,z+13,k.y+dz*18);
+          this.headlamp.position.set(k.x+Math.cos(k.heading)*18,z+13,k.y+Math.sin(k.heading)*18);
           this.headlamp.target.position.set(k.x+Math.cos(k.heading)*77,z,k.y+Math.sin(k.heading)*77);
+        }
+        if(photo){
+          camera.position.copy(photo.position);
+          const {yaw,pitch}=photo;
+          camera.lookAt(camera.position.x+Math.cos(yaw),camera.position.y+Math.tan(pitch),camera.position.z+Math.sin(yaw));
+          camera.fov=photo.fov;
         }
         race.karts.forEach((o,j)=>{
           const bx=o.x-k.x,bz=o.y-k.y;
-          this.cars[j].root.visible=o===k||bx*dx+bz*dz>-16||Math.abs(bz*dx-bx*dz)>21;
+          this.cars[j].root.visible=!!photo||o===k||bx*dx+bz*dz>-16||Math.abs(bz*dx-bx*dz)>21;
         });
       }else{
         const portrait=W/H<1;
@@ -265,6 +300,18 @@ export class Renderer {
           camera.setViewOffset(W,H,portrait?0:-W*.192,portrait?H*.225:H*.075,W,H);
         }
       }
+      if(s instanceof TrackSelectScene || s.page==='map'){
+        const cursor=26+(t*15)%1380, index=Math.floor(cursor), f=cursor-index;
+        const point=i=>{
+          const a=track.samples[i],b=track.samples[i+1];
+          const mix=k=>(a[k]||0)*(1-f)+(b[k]||0)*f;
+          return {x:mix('x'),y:mix('y'),dx:mix('dx'),dy:mix('dy'),h:mix('elevation')};
+        };
+        const p=point(index), q=point(index+23);
+        camera.position.set(p.x-p.dy*34,61+p.h,p.y+p.dx*34);
+        camera.lookAt(q.x,14+q.h,q.y);
+        camera.fov=58;
+      }
       camera.updateProjectionMatrix();
       dome.position.copy(camera.position);
       if(!i||focus.distanceToSquared(sun.target.position)>220**2){
@@ -275,5 +322,12 @@ export class Renderer {
       w.render(scene,camera);
     }
     w.setScissorTest(false);
+    if(photo?.save){
+      photo.save=false;
+      const link=document.createElement('a');
+      link.download=track.id+'-photo.png';
+      link.href=w.domElement.toDataURL('image/png');
+      link.click();
+    }
   }
 }

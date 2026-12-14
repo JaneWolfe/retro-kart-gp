@@ -71,14 +71,14 @@ const layouts = {
   castle: [
     [1090,3460],[1990,3460],[2820,3460],[3500,3000],[3070,2400],
     [3660,1860],[3060,1330],[3540,820],[3080,410],[2350,680],
-    [1690,460],[930,810],[430,1270],[830,1850],[1490,1410],
+    [1690,460],[870,620],[390,1440],[1050,1890],[1450,1250],
     [2120,1510],[2400,2160],[1850,2610],[1120,2390],[455,2710],
     [580,3330],
   ].map(([x,y])=>({x,y})),
   neon: [
-    [1120,3480],[1970,3480],[2670,3480],[3490,3380],[3580,2650],
-    [2870,2400],[2780,1910],[3520,1550],[3440,760],[2840,650],
-    [2230,650],[1560,650],[690,730],[510,1350],[1100,1630],
+    [1120,3480],[1970,3480],[2670,3480],[3610,2830],[2760,1480],
+    [3210,1140],[3710,1560],[2840,2520],[2460,1490],[2140,650],
+    [1590,650],[1050,650],[610,820],[510,1350],[1100,1630],
     [2030,1630],[2300,2190],[1860,2680],[860,2650],[480,3080],
   ].map(([x,y]) => ({ x,y })),
   powder: [
@@ -89,8 +89,8 @@ const layouts = {
   ].map(([x,y]) => ({ x,y })),
 };
 
-export function buildSamples(id = 'sunset') {
-  const points = layouts[id];
+export function buildSamples(id = 'sunset', mirror = false) {
+  const points = mirror ? layouts[id].map(({x,y})=>({x:WORLD-x,y})) : layouts[id];
   // Dense pass for arc length, then uniform resample
   const dense = [];
   const n = points.length;
@@ -164,7 +164,7 @@ function buildWallSegments(samples, openings = [], skipRanges = []) {
       }
       if (ok) {
         if (!cur) { cur = []; segs.push(cur); }
-        cur.push({ x, y });
+        cur.push({ x, y, idx:ii });
       } else {
         cur = null;
       }
@@ -212,13 +212,15 @@ function curvatureAt(samples, i, span = 12) {
   return a.dx * b.dy - a.dy * b.dx;
 }
 
-export function buildTrack(id = 'sunset') {
+export function buildTrack(id = 'sunset', mirror = false) {
   const neon = id === 'neon', snow = id === 'powder';
   const rng = mulberry32(20260610);
-  const { samples, length } = buildSamples(id);
+  const { samples, length } = buildSamples(id, mirror);
 
   // ---- feature anchors (resolved to sample indices so layout tweaks are safe)
+  const reflect = x => mirror ? WORLD-x : x;
   const idxNear = (x, y) => {
+    x = reflect(x);
     let best = 0, bd = Infinity;
     for (let i = 0; i < N_SAMPLES; i++) {
       const s = samples[i];
@@ -233,7 +235,8 @@ export function buildTrack(id = 'sunset') {
     return { x: s.x - s.dy * off, y: s.y + s.dx * off };
   };
 
-  const anchor = n => idxNear(layouts[id][n].x, layouts[id][n].y);
+  const anchors = layouts[id].map(p=>idxNear(p.x,p.y));
+  const anchor = n => anchors[n];
   const tunnel = { a: anchor(neon ? 9 : 8) + 8, b: anchor(id === 'sunset' ? 10 : 11) - 8 };
   const jumpIdx = id === 'sunset' ? idxNear(1250, 1700) : anchor(14) + 18;
   const gap = { a: jumpIdx + 3, b: jumpIdx + 15 }; // dirt gap to fly over
@@ -247,8 +250,8 @@ export function buildTrack(id = 'sunset') {
   };
   scA.points = polyPoints([
     offPt(scA.entry, 0),
-    { x: 2230, y: 2560 },
-    { x: 2140, y: 2840 },
+    { x: reflect(2230), y: 2560 },
+    { x: reflect(2140), y: 2840 },
     offPt(scA.exit, 0),
   ], 40);
   // Start the alley early, with room to align before the launch strip.
@@ -289,12 +292,25 @@ export function buildTrack(id = 'sunset') {
     : neon ? { x: 1460, y: 2110, rx: 520, ry: 375 }
     : snow ? { x: 1310, y: 2040, rx: 280, ry: 146 }
     : { x: 1430, y: 2580, rx: 380, ry: 290 };
+  lake.x = reflect(lake.x);
   const bridge = neon ? [anchor(14) + 27, anchor(15) - 19] : [anchor(1) - 25, anchor(1) + 15];
+  // Resolve the two branches of the interchange independently of the 2D map.
+  const crossing=neon?{}:null;
+  if(neon){
+    let best=Infinity;
+    for(let i=anchor(3);i<anchor(4);i++)for(let j=anchor(6);j<anchor(7);j++){
+      const d=(at(i).x-at(j).x)**2+(at(i).y-at(j).y)**2;
+      if(d<best){best=d;crossing.upper=i;crossing.lower=j}
+    }
+  }
+  const onDeck=i=>neon && Math.abs(i-crossing.upper)<=54;
+  const underDeck=i=>neon && Math.abs(i-crossing.lower)<=40;
   const ice = snow ? [anchor(3) - 34, anchor(6) - 16, anchor(12) - 24, anchor(17) + 15] : [];
 
   // No barriers through the village — the houses line the road there.
   const wallSegments = buildWallSegments(samples, shortcutOpenings, [
     { a: 6, b: villageEnd - 4 },
+    ...(neon?[{a:crossing.upper-54,b:crossing.upper+54},{a:crossing.lower-39,b:crossing.lower+39}]:[]),
   ]);
   const boostPads = [
     (villageEnd + 22) % N_SAMPLES,
@@ -400,7 +416,13 @@ export function buildTrack(id = 'sunset') {
       : SURF.GRASS;
   }
 
-  const surfaceAt = (x, y) => {
+  const surfaceAt = (x, y, hint) => {
+    if(onDeck(hint)||underDeck(hint)){
+      const p=at(hint);
+      const side=Math.abs((y-p.y)*p.dx-(x-p.x)*p.dy);
+      if(side>WALL_OFF-6)return SURF.WALL;
+      return side<=60?SURF.ROAD:side<=69?SURF.CURB:SURF.GRASS;
+    }
     if (x < 0 || y < 0 || x >= WORLD || y >= WORLD) return SURF.GRASS;
     return surface[((y >> 1) << SURF_SHIFT) | (x >> 1)];
   };
@@ -577,19 +599,24 @@ export function buildTrack(id = 'sunset') {
   // Profiled cross-sections shared by projection, physics and the road mesh.
   const mountain=id==='castle'||id==='canyon';
   const rises = [
-    [...bridge, 18, 0],
-    [anchor(2)+24, anchor(4)+20, mountain?105:snow ? 48 : 32, .078],
-    [anchor(5)-16, anchor(6)+34, mountain?72:snow ? 38 : 24, .062],
-    [anchor(6)+38, tunnel.a-18, mountain?82:snow ? 42 : 24, .065],
-    [tunnel.b+12, hairpinExit-10, mountain?68:snow ? 37 : 25, .075],
+    [...bridge, id==='castle'?0:18, 0],
+    neon ? [crossing.upper-79,crossing.upper+79,162,.035] :
+      [anchor(2)+24, anchor(4)+20, mountain?158:snow?185:id==='coast'?140:96,.09],
+    neon ? [anchor(4)+18,anchor(6)-8,64,.055] :
+      [anchor(5)-16, anchor(6)+34, mountain?112:snow?86:49, .075],
+    [neon?crossing.lower+43:anchor(6)+38, tunnel.a-18, mountain?108:snow?96:48, .065],
+    [tunnel.b+12, id==='castle'?anchor(14)+8:hairpinExit-10, id==='castle'?174:mountain?68:snow ? 37 : 25, .075],
   ].filter(([a,b]) => b-a >= 28);
   const elevationBins = new Map();
   const bin = (x,y) => (x>>7) + (y>>7)*64;
   for (const [start,end,height,bank] of rises) {
     for (let i=start; i<=end; i++) {
-      const s=at(i), shape=Math.sin(Math.PI*(i-start)/(end-start))**2;
+      const f=(i-start)/(end-start);
+      const summit=id==='castle' && start===tunnel.b+12 ? .69 : .5;
+      const progress=f<summit ? f/(2*summit) : .5+(f-summit)/(2-2*summit);
+      const s=at(i), shape=Math.sin(Math.PI*progress)**2;
       s.elevation = height * shape;
-      s.grade = height*Math.PI*Math.sin(2*Math.PI*(i-start)/(end-start))/((end-start)*length/N_SAMPLES);
+      s.grade = height*Math.PI*Math.sin(2*Math.PI*progress)/((end-start)*length/N_SAMPLES*(f<summit?2*summit:2-2*summit));
       s.bank = -bank * shape * Math.tanh(curvatureAt(samples,i-9,18)*4);
       if (i===end) continue;
       for(let x=s.x-132;x<=s.x+260;x+=128) for(let y=s.y-132;y<=s.y+260;y+=128) {
@@ -599,7 +626,19 @@ export function buildTrack(id = 'sunset') {
       }
     }
   }
-  const elevationAt = (x, y) => {
+  function moveBridge(t){
+    if(id!=='castle')return;
+    const [start,end]=bridge;
+    const lift=23*(1-Math.cos(t*.58));
+    const slope=lift*2/((end-start)*length/N_SAMPLES);
+    for(let i=start;i<=end;i++){
+      const progress=(i-start)/(end-start);
+      samples[i].elevation=lift*(1-Math.abs(2*progress-1));
+      samples[i].grade=progress<.5?slope:-slope;
+    }
+  }
+  const elevationAt = (x, y, hint) => {
+    if(underDeck(hint))return 0;
     const indices = elevationBins.get(bin(x,y));
     if (!indices) return 0;
     let best = 124**2, z=0;
@@ -685,7 +724,7 @@ export function buildTrack(id = 'sunset') {
 
   return {
     ...TRACKS.find(t => t.id === id),
-    bridge, ice, elevationAt, rises, jumpIdx,
+    mirror, anchor, crossing, onDeck, underDeck, moveBridge, bridge, ice, elevationAt, rises, jumpIdx,
     surfaceAt,clearSite,cameraClearance,
     samples,
     length,
@@ -703,7 +742,7 @@ export function buildTrack(id = 'sunset') {
     startGrid(n) {
       const grid = [];
       for (let i = 0; i < n; i++) {
-        const idx = (N_SAMPLES - 16 - i * 11 + N_SAMPLES) % N_SAMPLES;
+        const idx = (N_SAMPLES - 16 - Math.floor(i / 2) * 6 + N_SAMPLES) % N_SAMPLES;
         const s = samples[idx];
         const off = (i % 2 === 0 ? -1 : 1) * 24;
         grid.push({

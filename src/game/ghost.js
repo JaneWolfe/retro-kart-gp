@@ -4,7 +4,7 @@ import { RACERS } from './data.js';
 import { WORLD, nearestSampleIdx, N_SAMPLES } from './track.js';
 
 const MAX_TICKS = 60 * 600;
-const key = id => 'retro-kart-tour-ghost-' + id;
+const key = id => 'retro-kart-championship-ghost-' + id;
 
 function pose(k) {
   return { x: k.x, y: k.y, heading: k.heading + k.steerVis * 0.08, z: k.z + k.zOff };
@@ -130,7 +130,9 @@ export class GhostRun {
       this.ticks = 0;
       this.frames = [pose(player)];
     }
+    const prev=this.ticks?this.kart?.sampleIdx:0;
     this.kart = ghostAt(this.book.target, this.ticks);
+    if(track?.samples && this.kart)this.kart.sampleIdx=nearestSampleIdx(track,this.kart.x,this.kart.y,prev??0,true);
     if (!track || !this.book.target) return;
     if (this.reference !== this.book.target) {
       this.reference = this.book.target;

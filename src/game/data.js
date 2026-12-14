@@ -83,8 +83,8 @@ export const TRACKS = [
 ];
 
 export const MODES = {
-  cup: { name: 'GRAND PRIX', blurb: 'SEVEN RACES. ONE TROPHY.' },
-  gp: { name: 'SINGLE RACE', blurb: 'RACE 3 RIVALS WITH ITEMS' },
+  cup: { name: 'GRAND PRIX', blurb: 'PRESET OR CUSTOM CUPS' },
+  gp: { name: 'SINGLE RACE', blurb: 'RACE 7 RIVALS WITH ITEMS' },
   tt: { name: 'TIME TRIAL', blurb: 'SOLO. RACE YOUR BEST GHOST.' },
-  vs: { name: '2 PLAYER', blurb: 'SPLIT SCREEN + 2 CPU RIVALS' },
+  vs: { name: '2 PLAYER', blurb: 'SPLIT SCREEN + 6 CPU RIVALS' },
 };

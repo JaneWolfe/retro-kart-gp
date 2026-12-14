@@ -77,6 +77,7 @@ export function roadway(group,b,track,grass){
     g.fillStyle='#00042d40';g.fillRect(0,0,52,h);
     g.fillStyle='#ffffff88';g.fillRect(w-15,0,15,h);
   }));
+  const cliff=material(track.id==='canyon'?0xae482d:track.id==='coast'?0xc8ac98:neon?0x272446:0x777691);
   const asphaltRows=[...samples,samples[0]];
   for(let i=0;i<samples.length;i+=120){
     const rows=asphaltRows.slice(i,i+121);
@@ -89,14 +90,33 @@ export function roadway(group,b,track,grass){
       }),grass);
       strip(group,rows.map((s,j)=>{
         const river=i+j>=bridge[0] && i+j<=bridge[1];
-        return [line(s,(river?70:121)*side,-.32),[s.x-side*s.dy*(river?70:182),-3,s.y+side*s.dx*(river?70:182)]];
-      }),grass);
+        const width=river?70:121;
+        const outer=river?70:track.onDeck(i+j)?121:s.elevation>44?134:182;
+        return [line(s,width*side,-.32),[s.x-side*s.dy*outer,track.onDeck(i+j)?s.elevation-14:-3,s.y+side*s.dx*outer]];
+      }),cliff);
+    }
+  }
+  if(track.crossing){
+    const {upper,lower}=track.crossing;
+    const deck=samples.slice(upper-54,upper+55);
+    strip(group,deck.map(s=>[line(s,-121,-14),line(s,121,-14)]),cliff).castShadow=true;
+    const lights=new T.MeshBasicMaterial({color:0x70faff,side:T.DoubleSide});
+    for(const side of [-1,1]){
+      for(const [idx,span] of [[upper,55],[lower,40]]){
+        const rows=samples.slice(idx-span,idx+span+1);
+        strip(group,rows.map(s=>[line(s,110*side,-2),line(s,110*side,13)]),rail,50);
+        strip(group,rows.map(s=>[line(s,109*side,10),line(s,109*side,13)]),lights);
+      }
+      for(const j of [25,43]){
+        const s=samples[upper+side*j];
+        b.box(s.x,s.elevation/2-6,s.y,28,s.elevation-6,94,0x3c3858,-Math.atan2(s.dy,s.dx));
+      }
     }
   }
   for(const points of track.wallSegments){
     for(let j=0;j<points.length-1;j+=80){
       strip(group,points.slice(j,j+81).map(p=>{
-        const y=track.elevationAt(p.x,p.y);
+        const y=track.elevationAt(p.x,p.y,p.idx);
         return [[p.x,y-2,p.y],[p.x,y+10,p.y]];
       }),rail,55);
     }
@@ -160,6 +180,34 @@ export function roadway(group,b,track,grass){
   }
   gantry(samples[1],track.name);
   const [a,end]=bridge;
+  let animateBridge=()=>{};
+  if(track.id==='island'||track.id==='castle'){
+    const deck=material(0xffffff,canvasTexture(256,128,(g,w,h)=>{
+      for(let i=0;i<8;i++){
+        g.fillStyle=i%2?'#bf7742':'#dc9654';g.fillRect(0,16*i,w,16);
+        g.fillStyle='#61352a';g.fillRect(0,16*i,w,1);
+        for(const x of [14,w-14])g.fillRect(x,i*16+6,3,3);
+      }
+    }));
+    const rows=samples.slice(a,end+1);
+    const leaves=strip(group,rows.map(s=>[line(s,-69,.42),line(s,69,.42)]),deck,65);
+    if(track.id==='castle'){
+      const lights=new T.MeshBasicMaterial({color:0xffc33d,side:T.DoubleSide});
+      const sides=[-1,1].map(side=>strip(group,rows.map(s=>[line(s,side*69,-5),line(s,side*69,10)]),lights));
+      // Both hinged leaves share the collision profile, including at the apex.
+      animateBridge=()=>{
+        for(const obj of [leaves,...sides]){
+          const pos=obj.geometry.attributes.position;
+          rows.forEach((s,j)=>{
+            pos.setY(j*2,s.elevation+(obj===leaves ? .42:-5));
+            pos.setY(j*2+1,s.elevation+(obj===leaves ? .42:10));
+          });
+          pos.needsUpdate=true;
+          if(obj===leaves)obj.geometry.computeVertexNormals();
+        }
+      };
+    }
+  }
   for(const side of [-1,1]){
     const cable=[];
     for(let i=a;i<=end;i++){
@@ -185,7 +233,21 @@ export function roadway(group,b,track,grass){
   }
   for(const {a,b:end} of tunnels){
     const rows=samples.slice(a,end+1);
-    const dark=material(neon?0x353264:snow?0x70889c:0x554257);
+    const dark=material(neon?0x176791:snow?0xa3d8f5:0x554257);
+    if(neon||snow){
+      const caustic=canvasTexture(256,256,(g,w,h)=>{
+        g.fillStyle='#99deff';g.fillRect(0,0,w,h);
+        for(let j=0;j<24;j++){
+          g.strokeStyle='#ffffff50';
+          g.beginPath();
+          for(let x=0;x<=256;x+=8)g.lineTo(x,j*12+16*Math.sin(x*Math.PI/64+j*.5));
+          g.stroke();
+        }
+      });
+      caustic.repeat.set(1,.024);
+      dark.map=caustic;
+      dark.emissive.setHex(neon?0x02273f:0x255673);
+    }
     for(const side of [-1,1]){
       const x=68*side;
       strip(group, rows.map(s=>[line(s,x,-1),line(s,x,76)]),dark);
@@ -193,14 +255,20 @@ export function roadway(group,b,track,grass){
       for(let j=0;j<rows.length;j+=7){
         const s=rows[j],angle=-Math.atan2(s.dy,s.dx);
         const [wx,,wz]=line(s,x);
-        b.box(wx,38,wz,5,76,5,0x27304a,angle);
+        b.box(wx,38,wz,5,76,5,snow?0xbefbff:0x27304a,angle);
+        if(snow){
+          for(const offset of [39,52,61]){
+            const [x,,z]=line(s,side*offset);
+            b.add(b.cone,x,79,z,6,14+(j+offset)%27,6,0xb9efff,0,Math.PI);
+          }
+        }
         const [lx,,lz]=line(s,side*63);
         b.box(lx,54,lz,38,4,4,trim,angle,0,b.lit);
         b.box(lx,7,lz,42,2,3,0xfff4af,angle,0,b.lit);
       }
     }
     strip(group,rows.map(s=>[line(s,-45,94),line(s,45,94)]),dark);
-    gantry(rows[0],track.portal||(neon?'PORT LINK':snow?'ICE SUMMIT':'RIDGE PASS'));
+    gantry(rows[0],track.portal||(neon?'OCEAN LINK':snow?'ICE CAVERN':'RIDGE PASS'));
   }
-  return boostMap;
+  return {boostMap,animateBridge,surface};
 }

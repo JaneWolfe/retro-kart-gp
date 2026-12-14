@@ -37,6 +37,7 @@ const SONGS = {
 };
 
 for(const [id,bpm,roots,pattern,voice] of [
+  ['podium',122,[48,52,53,55,57,53,55,48],[0,-1,2,3,-1,2,-1,1,2,-1,3,-1,1,2,-1,-1],'triangle'],
   ['coast',132,[45,50,52,47],[0,2,-1,1,3,-1,1,-1,2,1,-1,0,1,-1,2,3],'triangle'],
   ['canyon',148,[38,41,43,40],[0,-1,2,0,-1,1,2,-1,3,2,1,-1,0,1,-1,2],'sawtooth'],
   ['island',124,[48,43,45,41],[2,-1,3,2,1,-1,0,1,-1,2,-1,1,3,1,-1,2],'sine'],
@@ -243,11 +244,17 @@ class AudioSys {
     const [root, minor] = song.chords[bar % song.chords.length];
     const tones = [root + 12, root + 12 + (minor ? 3 : 4), root + 19, root + 24];
     const when = t - this.ctx.currentTime;
-    // lead arpeggio (square)
+    // Offbeat chords and a softer answering phrase every other bar.
+    if(sub===2 || sub===10)for(const note of tones.slice(0,3)){
+      this._tone({f0:midiFreq(note),dur:stepDur*4,type:'sine',vol:.068,when,dest:this.musicGain});
+    }
+    if(bar%2 && [6,9,13].includes(sub)){
+      this._tone({f0:midiFreq(tones[sub%3]+12),dur:stepDur*2,type:'triangle',vol:.059,when,dest:this.musicGain});
+    }
     const li = song.lead[sub];
     if (li >= 0) {
       this._tone({
-        f0: midiFreq(tones[li]), dur: stepDur * 0.9, type: song.voice || 'square',
+        f0: midiFreq(tones[li]), dur: stepDur * 0.9, type: song.voice || 'triangle',
         vol: song.leadVol, when, dest: this.musicGain,
       });
     }
@@ -266,7 +273,7 @@ class AudioSys {
     if (song.snare.includes(sub)) {
       this._noise({ dur: 0.09, vol: 0.18, freq: 1800, when, dest: this.musicGain });
     }
-    if (sub % song.hatEvery === 0) {
+    if (song.hat ? song.hat.includes(sub) : sub % song.hatEvery === 0) {
       this._noise({ dur: 0.03, vol: 0.06, type: 'highpass', freq: 6000, when, dest: this.musicGain });
     }
   }

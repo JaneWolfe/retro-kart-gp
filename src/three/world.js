@@ -1,4 +1,5 @@
 import {T,mesh,Batch,canvasTexture} from './geometry.js';
+import {signatures,lampGlows} from './signatures.js';
 import {roadway,sign} from './road.js';
 import {mulberry32} from '../engine/math.js';
 import {ROAD_W,WORLD} from '../game/track.js';
@@ -37,7 +38,7 @@ function backdrop(scene,track,sky,rng){
   dome.renderOrder=-10;
   const sun=new T.DirectionalLight(night?0xabbfff:dusk?0xffdfac:0xfff8e8,night?1.1:2);
   sun.castShadow=true;
-  sun.shadow.radius=2.4;
+  sun.shadow.radius=2;
   sun.shadow.mapSize.set(1024,1024);
   Object.assign(sun.shadow.camera,{left:-320,right:320,top:320,bottom:-320,near:5,far:1500});
   sun.shadow.normalBias=.28;sun.shadow.bias=-.0003;
@@ -159,6 +160,7 @@ function nature(scene,b,track,rng,crowd,grass,night){
           const group=crowd[(i+j+9)%3],u=x+j*8,v=z-i*8,h=i*4+7;
           const shirt=[0xffca26,0xff524a,0x2fcddd,0x7650ce][Math.floor(rng()*4)];
           group.orb(u,h,v,3,4,3,shirt);
+          for(const arm of [-1,1])group.orb(u+3*arm,h+1+(j%3===0?3:0),v,1,2.9,1,shirt);
           group.orb(u,h+4,v,2.3,2.5,2.3,[0xffd29a,0x97583a,0xcf8457][(j+7)%3]);
           group.orb(u,h+5.7,v,2.6,1.35,2.7,shirt);
         }
@@ -187,11 +189,13 @@ export function world(track,sky){
   const scene=new T.Scene(),b=new Batch(scene),rng=mulberry32(934);
   const {sun,dome,reflection}=backdrop(scene,track,sky,rng);
   const grass=turf(track);
-  const pad=roadway(scene,b,track,grass);
+  const {boostMap:pad,animateBridge,surface}=roadway(scene,b,track,grass);
   const crowd=Array.from({length:3},()=>new Batch(new T.Group()));
   nature(scene,b,track,rng,crowd,grass,sky==='NIGHT');
   roadside(b,track);
   landmarks(b,track);
+  const animateRoute=signatures(scene,b,track);
+  if(sky!=='DAY')lampGlows(scene,track);
   const animateWorld=motion(scene,b,track);
   for(const group of crowd){
     group.finish();
@@ -208,13 +212,31 @@ export function world(track,sky){
   waterMap.repeat.set(4,4);
   const aqua=new T.MeshPhongMaterial({map:waterMap,shininess:65,specular:0x9cdbff,
     envMap:reflection,combine:T.MixOperation,reflectivity:.25});
+  // Bake the shoreline once from water level instead of redrawing six faces per frame.
+  let probe=null;
+  const water=[];
+  function reflectLake(renderer,enabled){
+    if(!enabled || probe)return;
+    probe=new T.WebGLCubeRenderTarget(128,{generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter});
+    const eye=new T.CubeCamera(2,4400,probe);
+    eye.position.set(lake.x,8,lake.y);
+    dome.position.copy(eye.position);
+    for(const surface of water)surface.visible=false;
+    eye.update(renderer,scene);
+    for(const surface of water)surface.visible=true;
+    aqua.envMap=probe.texture;
+    aqua.reflectivity=.4;
+    aqua.needsUpdate=true;
+  }
   const lakeMesh=mesh(scene,new T.CircleGeometry(1,64),aqua);
+  water.push(lakeMesh);
   lakeMesh.scale.set(lake.rx,lake.ry,1);
   lakeMesh.rotation.x=-Math.PI/2;
   lakeMesh.position.set(lake.x,-1.95,lake.y);
   if(track.id==='coast'||track.id==='island'){
     // Border the seaward side of the start straight without flooding the infield.
     const beach=mesh(scene,new T.PlaneGeometry(6300,2500,42,1),aqua);
+    water.push(beach);
     const edge=beach.geometry.attributes.position;
     for(let i=0;i<43;i++){
       const x=2048+edge.getX(i);
@@ -232,6 +254,7 @@ export function world(track,sky){
   }
   const mid=track.samples[Math.floor((track.bridge[0]+track.bridge[1])/2)];
   const river=mesh(scene,new T.PlaneGeometry(226,850),aqua);
+  water.push(river);
   river.position.set(mid.x,-2,mid.y);river.rotation.set(-Math.PI/2,-Math.atan2(mid.dy,mid.dx),0,'YXZ');
   const falls=mesh(scene,new T.PlaneGeometry(130,92),new T.MeshBasicMaterial({map:waterMap,side:T.DoubleSide}));
   const bank=track.clearSite(mid.x-mid.dy*376,mid.y+mid.dx*376,196)?1:-1;
@@ -250,7 +273,15 @@ export function world(track,sky){
     o.position.set(x,55,z);flags.push(o);
   }
   b.finish();
-  return {scene,sun,dome,reflection,animate(t){
+  const intensity=sun.intensity;
+  const dry=surface.specular.clone(),wet=new T.Color(0x9eafd3);
+  return {scene,sun,dome,reflection,reflectLake,release:()=>probe?.dispose(),animate(t,weather){
+    animateBridge();
+    const storm=weather==='RAIN'||weather==='SNOW';
+    scene.fog.far=storm?1850:2880;
+    sun.intensity=intensity*(storm ? .81:1)*(.97+.06*Math.cos(t*.22));
+    surface.specular.copy(weather==='RAIN'?wet:dry);
+    animateRoute(t);
     animateWorld(t);
     dome.rotation.y=.04*Math.sin(t*.1);
     for(const [i,g] of crowd.entries())g.parent.position.y=1.8*Math.sin(i*2+t*5);

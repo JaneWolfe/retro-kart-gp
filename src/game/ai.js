@@ -13,7 +13,10 @@ export class AIController {
     this.track = track;
     this.skill = skill;          // 0.85..1.05 — scales corner speed & reactions
     this.lineOffset = ((seed % 3) - 1) * 16;
-    this.attack = [0.5, 0.25, 0.85][seed % 3];
+    this.attack = [.5,.25,.85,.6,.92,.35,.72,.45][seed%8];
+    this.defense = [.3,.8,.4,.65,.2,.7,.6,.85][seed%8];
+    this.errorAt = 12+seed*3.8;
+    this.error = 0;
     this.passOffset = 0;
     this.offsetPhase = seed * 2.1;
     this.stuckT = 0;
@@ -97,29 +100,43 @@ export class AIController {
       tx = pt.x; ty = pt.y;
       turnAmt = Math.abs(wrapAngle(Math.atan2(ty-k.y,tx-k.x)-k.heading))*.62;
     } else {
-      const look = 7 + Math.min(16, speed * 0.058) | 0;
+      const look = 7 + Math.min(19, speed * .058) | 0;
       const idx = (k.sampleIdx + look) % N_SAMPLES;
       const s = t.samples[idx];
       const here = t.samples[k.sampleIdx];
       let pass = 0;
       let defend = false;
+      let left=0,right=0;
       for (const rival of race?.karts || []) {
-        if (rival === k || rival.finished) continue;
+        if (rival === k || rival.finished || Math.abs(k.roadHeight-rival.roadHeight)>32) continue;
         const dx = rival.x-k.x, dy = rival.y-k.y;
         const gap = dx*here.dx + dy*here.dy;
         const side = dy*here.dx - dx*here.dy;
+        if(gap>-34 && gap<110){
+          if(side<0)left++; else right++;
+        }
         if(gap < -38 && gap > -145 && Math.abs(side)<28 && rival.speed>k.speed)defend=true;
         if (gap > 0 && gap < 56+this.attack*36 && Math.abs(side)<26) {
           const mySide=(k.y-here.y)*here.dx-(k.x-here.x)*here.dy;
           pass = Math.abs(mySide+side)>10 ? -Math.sign(mySide+side)*34 : side > 0 ? -32 : 32;
-          break;
         }
       }
+      if(pass && left!==right)pass=left>right?32:-32;
+      for(const obstacle of race?.obstacles||[]){
+        const range=(obstacle.idx-k.sampleIdx+N_SAMPLES)%N_SAMPLES;
+        if(range<24 && obstacle.cooldown<=0)pass=obstacle.offset<0?31:-31;
+      }
       const bend = here.dx*s.dy - here.dy*s.dx;
-      if(!pass && defend && this.skill>=.93 && Math.abs(bend)>.08)pass=Math.sign(bend)*18;
+      if(!pass && defend && this.skill>=.93 && Math.abs(bend)>.08)pass=Math.sign(bend)*(12+this.defense*19);
+      // Occasionally miss an apex, then progressively correct the line.
+      if(time>=this.errorAt && Math.abs(bend)>.12){
+        this.errorAt=time+21+13*this.skill+this.attack*9;
+        this.error=-Math.sign(bend)*(14+this.attack*12);
+      }
+      this.error*=Math.exp(-2.3*dt);
       this.passOffset += (pass-this.passOffset)*dt*4;
       const wander = clamp(this.lineOffset*.72 + Math.sin(time*.4+this.offsetPhase)*6
-        + this.passOffset + bend*14,-32,32);
+        + this.passOffset + bend*14 + this.error,-32,32);
       tx = s.x - s.dy * wander;
       ty = s.y + s.dx * wander;
       const far = t.samples[(idx + 12) % N_SAMPLES];
@@ -130,7 +147,7 @@ export class AIController {
     const steer = clamp(diff / 0.45, -1, 1);
 
     // corner speed control
-    const cornerLimit = (104 + 202 * Math.exp(-turnAmt * 1.85)) * this.skill *
+    const cornerLimit = (1-Math.abs(this.error)*.007) * (104 + 202 * Math.exp(-turnAmt * 1.85)) * this.skill *
       (k.surface === SURF.ICE ? 0.8 : 1) + this.attack*8;
     let throttle = 1, brake = 0;
     if (speed > cornerLimit) { throttle = 0; brake = turnAmt > 0.5 && !k.drift ? 0.7 : 0; }
@@ -178,7 +195,7 @@ export class AIController {
     const k = this.kart;
     const cos = Math.cos(k.heading), sin = Math.sin(k.heading);
     for (const o of race.karts) {
-      if (o === k || o.finished) continue;
+      if (o === k || o.finished || Math.abs(k.roadHeight-o.roadHeight)>32) continue;
       const dx = o.x - k.x, dy = o.y - k.y;
       const d = Math.hypot(dx, dy);
       if (d > 30 && d < 280 && (dx * cos + dy * sin) / d > 0.92) return o;
@@ -190,7 +207,7 @@ export class AIController {
     const k = this.kart;
     const cos = Math.cos(k.heading), sin = Math.sin(k.heading);
     for (const o of race.karts) {
-      if (o === k || o.finished) continue;
+      if (o === k || o.finished || Math.abs(k.roadHeight-o.roadHeight)>32) continue;
       const dx = o.x - k.x, dy = o.y - k.y;
       const d = Math.hypot(dx, dy);
       if (d < 150 && (dx * cos + dy * sin) / d < -0.3) return o;

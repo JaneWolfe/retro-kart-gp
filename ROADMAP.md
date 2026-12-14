@@ -1,4 +1,21 @@
-# Retro Kart GP 3D: World Tour
+# Retro Kart GP 3D: Championship Edition
+
+## AI to AR: Playtesting branch
+
+| Phase | Implemented |
+| --- | --- |
+| AI | Progressive steering, countersteer charge, trail braking, launch timing and six-gear rev display. |
+| AJ | Vineyards, city crossing, ski lift, marina, arches, canopy and castle courtyard. |
+| AK | Higher mountain passes, cliffs, a separated figure-eight and an extended castle climb. |
+| AL | Cockpit trim, seats, turning steering wheel, cooling vents, brake glows and model-specific exhausts. |
+| AM | Water-level reflection capture, lamp halos, changing sunlight, precipitation haze and wet-road lighting. |
+| AN | Eight-car grids, passing lanes, defensive profiles, occasional missed apexes and hazard avoidance. |
+| AO | Dynamic weather, knock-down moving bollards, animated gondolas, crowds and a hinged drawbridge. |
+| AP | Four preset series, custom order, four classes, mirror layouts, records, achievements and scoring. |
+| AQ | Live previews, start lights, garage, celebration, music layers, photo mode, full and finish replay. |
+| AR | Unit tests and extended browser race, geometry, replay and presentation checks. |
+
+Rear view is independent for each seat. All playtesting content is open.
 
 ## Y–AH: Local World Tour Playtest
 

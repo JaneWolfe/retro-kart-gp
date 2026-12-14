@@ -1,0 +1,279 @@
+import {T,mesh,dispose,canvasTexture} from './geometry.js';
+import {Car} from './car.js';
+import {world} from './world.js';
+import {RACERS,TRACKS} from '../game/data.js';
+import {clamp,mulberry32} from '../engine/math.js';
+import {RaceScene} from '../game/race.js';
+import {SelectScene,TrackSelectScene} from '../game/scenes.js';
+
+function pool(scene,n,geometry,material){
+  return Array.from({length:n},()=>mesh(scene,geometry,material));
+}
+function effects(scene,track){
+  const boxMap=canvasTexture(128,128,(g,w,h)=>{
+    const grad=g.createLinearGradient(0,0,128,128);
+    grad.addColorStop(0,'#30ebff');grad.addColorStop(.6,'#396fff');grad.addColorStop(1,'#c72fff');
+    g.fillStyle=grad;g.fillRect(0,0,w,h);
+    g.strokeStyle='#cffcff';g.lineWidth=9;g.strokeRect(0,0,w,h);
+    g.font='italic 900 106px Arial';g.fillStyle='white';g.fillText('?',31,103);
+  });
+  const boxes=pool(scene,track.itemBoxes.length,new T.BoxGeometry(15,15,15),new T.MeshBasicMaterial({map:boxMap}));
+  const oils=pool(scene,20,new T.CylinderGeometry(15,15,.55,20),new T.MeshPhongMaterial({color:0x170e2c,specular:0x985df0}));
+  const pucks=pool(scene,12,new T.CylinderGeometry(7,7,5,18),new T.MeshPhongMaterial({color:0xff4621,emissive:0x991400}));
+  const particles=new T.InstancedMesh(new T.BoxGeometry(1,1,1),new T.MeshBasicMaterial(),560);
+  particles.frustumCulled=false;
+  scene.add(particles);
+  const mist=canvasTexture(64,64,g=>{
+    const fade=g.createRadialGradient(32,32,0,32,32,32);
+    fade.addColorStop(0,'#ffffffac');
+    fade.addColorStop(1,'#ffffff00');
+    g.fillStyle=fade;
+    g.fillRect(0,0,64,64);
+  });
+  const spray=new T.InstancedMesh(new T.PlaneGeometry(),new T.MeshBasicMaterial({
+    map:mist,side:T.DoubleSide,transparent:true,depthWrite:false
+  }),180);
+  spray.frustumCulled=false;
+  scene.add(spray);
+  const m=new T.Object3D(),color=new T.Color();
+  const rng=mulberry32(12);
+  const drops=Array.from({length:650},()=>[rng()*700,rng()*360,rng()*700]);
+  const rain=new T.InstancedMesh(new T.BoxGeometry(1,1,1),new T.MeshBasicMaterial({color:0xdbf8ff,transparent:true,opacity:.55,depthWrite:false}),drops.length);
+  rain.frustumCulled=false;
+  scene.add(rain);
+  return {
+    weather(view,type,t,low){
+      const wet=type==='RAIN';
+      rain.visible=type!=='CLEAR' && view && view.tunnelT<.4;
+      if(!rain.visible)return;
+      const {x,y}=view.player;
+      rain.count=low?240:drops.length;
+      for(let i=0;i<rain.count;i++){
+        const [a,b,c]=drops[i];
+        m.position.set(a+700*Math.round((x-a)/700),360-((b+t*(wet?345:44))%360),c+700*Math.round((y-c)/700));
+        m.scale.set(wet ? .45:1.75,wet?8:1.75,wet ? .45:1.75);
+        m.rotation.set(0,0,wet ? .18:0);
+        m.updateMatrix();
+        rain.setMatrixAt(i,m.matrix);
+      }
+      rain.instanceMatrix.needsUpdate=true;
+    },
+    update(r,t){
+      const objects=(list,items,height)=>{
+        list.forEach((o,i)=>{
+          const p=items?.[i];
+          o.visible=!!p && !(p.respawn>0);
+          if(!o.visible)return;
+          o.position.set(p.x,track.elevationAt(p.x,p.y)+height,p.y);
+          if(list===boxes){
+            o.position.y+=Math.sin(t*3+i)*2;
+            o.rotation.set(.28,t*2,.22);
+          }
+        });
+      };
+      objects(boxes,r?.itemsEnabled?(r.boxes||track.itemBoxes):null,12);
+      objects(oils,r?.oils,.75);objects(pucks,r?.pucks,3.5);
+      for(const o of boxes)if(o.visible)o.scale.setScalar(1+.075*Math.sin(t*5+o.position.x));
+      for(const o of oils)if(o.visible)o.material.specular.setHSL((t*.4)%1,.75,.57);
+      for(const o of pucks)if(o.visible)o.material.emissive.setRGB(.6+.35*Math.sin(18*t),.08,.02);
+      particles.count=0;
+      spray.count=0;
+      function particle(x,y,z,s,h,d,c,a){
+        if(particles.count>=560)return;
+        m.position.set(x,y,z);m.rotation.set(0,a,0);m.scale.set(s,h,d);
+        m.updateMatrix();
+        particles.setMatrixAt(particles.count,m.matrix);
+        particles.setColorAt(particles.count++,color.set(c));
+      }
+      if(r){
+        for(const p of r.pucks){
+          const angle=Math.atan2(p.vy,p.vx);
+          for(let j=1;j<5;j++){
+            const x=p.x-j*7*Math.cos(angle),z=p.y-j*7*Math.sin(angle);
+            particle(x,track.elevationAt(x,z)+3,z,7,4-j*.8,6-j,j<3?'#ffcf39':'#ff643b',-angle);
+          }
+        }
+        for(const pt of r.particles){
+          const s=pt.size*pt.life/pt.maxLife;
+          const y=track.elevationAt(pt.x,pt.y)+2+6*(1-pt.life/pt.maxLife);
+          if(pt.mist){
+            if(spray.count>=180)continue;
+            m.position.set(pt.x,y,pt.y);
+            m.rotation.set(-.4,Math.atan2(pt.vx,pt.vy),0,'YXZ');
+            m.scale.set(s*2.9,s*2.3,1);
+            m.updateMatrix();
+            spray.setMatrixAt(spray.count,m.matrix);
+            spray.setColorAt(spray.count++,color.set(pt.color));
+          }else particle(pt.x,y,pt.y,s*.55,s*.45,s,pt.color,t*4);
+        }
+        for(const {a,b} of r.trails){
+          const angle=Math.atan2(b.y-a.y,b.x-a.x);
+          for(const side of [-8,8]){
+            const x=a.x-Math.sin(angle)*side,z=a.y+Math.cos(angle)*side;
+            particle(x,track.elevationAt(x,z)+.36,z,7,.15,1.8,'#444456',-angle);
+          }
+        }
+        if(r.phase==='finished' && !r.calm){
+          const k=r.player;
+          for(let j=0;j<130;j++)particle(k.x+Math.sin(13*j)*80,100-(j*57+t*50)%100,k.y+Math.cos(j)*80,2,1,1,['#ff3837','#ffdb34','#1cf5dd'][j%3],t*4);
+        }
+      }
+      particles.instanceMatrix.needsUpdate=true;
+      if(particles.instanceColor)particles.instanceColor.needsUpdate=true;
+      spray.instanceMatrix.needsUpdate=true;
+      if(spray.instanceColor)spray.instanceColor.needsUpdate=true;
+    }
+  };
+}
+
+export class Renderer {
+  constructor(canvas){
+    this.webgl=new T.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'high-performance'});
+    this.webgl.shadowMap.enabled=true;
+    this.webgl.shadowMap.type=T.PCFShadowMap;
+    this.webgl.shadowMap.autoUpdate=false;
+    this.camera=new T.PerspectiveCamera(56,1,1,4400);
+    this.scale=1;
+    this.elapsed=0;
+  }
+  setup(game){
+    const key=game.track.id+game.sky;
+    if(this.key===key)return;
+    if(this.env)dispose(this.env.scene);
+    this.key=key;
+    this.env=world(game.track,game.sky);
+    const scene=this.env.scene;
+    this.cars=Array.from({length:5},(_,i)=>new Car(scene,i===4,this.env.reflection));
+    this.fx=effects(scene,game.track);
+    this.headlamp=new T.SpotLight(0xfff6c2,54000,360,.54,.64,1.85);
+    scene.add(this.headlamp,this.headlamp.target);
+  }
+  resize(){
+    const ratio=Math.min(devicePixelRatio,1920/innerWidth,1080/innerHeight)*this.scale;
+    const w=Math.floor(innerWidth*ratio),h=Math.floor(innerHeight*ratio);
+    if(w!==this.w||h!==this.h){
+      this.w=w;this.h=h;this.webgl.setSize(w,h,false);
+    }
+  }
+  adapt(dt){
+    if(dt>.25)return;
+    this.elapsed+=dt;
+    this.frames=(this.frames||0)+1;
+    if(this.elapsed<1.6)return;
+    const fps=this.frames/this.elapsed;
+    this.frames=this.elapsed=0;
+    this.scale=clamp(this.scale+(fps<42?-.12:fps>56 ? .06:0),.58,1);
+  }
+  draw(game,dt){
+    const s=game.scene;
+    const race=s instanceof RaceScene?s:s.replay?.current;
+    const t=game.prefs.reducedMotion?0:race?race.time:s.t||0;
+    if(s instanceof TrackSelectScene && TRACKS[s.sel].id!==game.track.id) game.loadTrack(TRACKS[s.sel].id);
+    if(s.page==='map' && game.cup.next.id!==game.track.id) game.loadTrack(game.cup.next.id);
+    this.setup(game);
+    if(game.prefs.quality==='AUTO')this.adapt(dt);
+    else this.scale=game.prefs.quality==='HIGH'?1:.64;
+    const low=game.prefs.quality==='LOW'||(game.prefs.quality==='AUTO'&&this.scale<.7);
+    this.webgl.shadowMap.enabled=!low;
+    this.resize();
+    const {scene,sun,dome}=this.env;
+    const {camera,webgl:w}=this;
+    const track=game.track;
+    this.env.animate(t);
+    this.fx.update(race,t);
+    if(race){
+      this.cars.forEach((car,i)=>{
+        const k= i===4?race.ghost?.kart:race.karts[i];
+        car.root.visible=!!k;
+        if(k)car.drive(k,track,game.prefs,t);
+      });
+    }else{
+      const choice=RACERS[s instanceof SelectScene?s.sel:0];
+      const featured=RACERS.find(r=>r.id===s.racerId)||choice;
+      const podium=s.page==='podium';
+      this.cars.forEach((car,i)=>{
+        car.root.visible=i===0 || (podium && i<3);
+        if(!car.root.visible)return;
+        const racer=podium?game.cup.rows[i].racer:featured;
+        const p=track.samples[32];
+        car.livery(racer,game.prefs);
+        car.root.position.set(p.x+(i?25:0),.5,p.y+(i===1?-31:i===2?31:0));
+        car.root.rotation.set(0,Math.PI/2+(s instanceof SelectScene?t*.42:0),0);
+        car.body.rotation.set(0,0,0);
+        car.body.position.y=0;
+        car.driver.rotation.set(0,Math.sin(t*1.6)*.2,0);
+        car.shadow.position.y=.018;
+        car.shadow.material.opacity=1;
+        car.lamp.color.setHex(0xfe2041);
+        car.fire.visible=car.bubble.visible=false;
+        for(const wheel of car.wheels)wheel.pivot.rotation.y=wheel.front?-.15:0;
+      });
+    }
+    const views=race?race.views:[null];
+    const vertical=race?.vertical;
+    w.setScissorTest(true);
+    for(let i=0;i<views.length;i++){
+      const view=views[i];
+      const W=vertical?Math.floor(this.w/2):this.w,H=race?.split&&!vertical?Math.floor(this.h/2):this.h;
+      const x=i&&vertical?W:0,y=!i&&race?.split&&!vertical?H:0;
+      w.setViewport(x,y,W,H);w.setScissor(x,y,W,H);
+      camera.aspect=W/H;
+      camera.clearViewOffset();
+      let focus=this.cars[0].root.position;
+      this.headlamp.visible=false;
+      this.fx.weather(view,game.weather,t,low);
+      if(view){
+        const {player:k,cam}=view;
+        const a=cam.angle;
+        const z=track.elevationAt(k.x,k.y);
+        focus=this.cars[view.carIndex??i].root.position;
+        const speed=clamp(k.speed/240,0,1);
+        const dx=Math.cos(a),dz=Math.sin(a);
+        camera.position.set(cam.x,cam.height,cam.y);
+        camera.fov=clamp(56+(race.calm?0:speed*5+cam.boost*6)+Math.max(0,1.2-W/H)*20,48,81);
+        const look=track.elevationAt(k.x+dx*75,k.y+dz*75);
+        camera.lookAt(k.x+dx*67,z+14+(look-z)*.58+k.z*.5,k.y+dz*67);
+        camera.rotateZ(-cam.bank);
+        if(race.flyby>0){
+          camera.lookAt(cam.x+dx*190,13,cam.y+dz*190);
+          camera.fov=49+race.flyby*6;
+        }else if(s.replay && !game.prefs.reducedMotion){
+          const offset=21*Math.sin(s.replay.elapsed*.74);
+          camera.position.x-=dz*offset;
+          camera.position.z+=dx*offset;
+          camera.position.y+=6;
+          camera.lookAt(k.x+dx*25,z+9+k.z*.6,k.y+dz*25);
+        }
+        if(game.sky==='NIGHT'||view.tunnelT>.1){
+          this.headlamp.visible=true;
+          this.headlamp.position.set(k.x+dx*18,z+13,k.y+dz*18);
+          this.headlamp.target.position.set(k.x+Math.cos(k.heading)*77,z,k.y+Math.sin(k.heading)*77);
+        }
+        race.karts.forEach((o,j)=>{
+          const bx=o.x-k.x,bz=o.y-k.y;
+          this.cars[j].root.visible=o===k||bx*dx+bz*dz>-16||Math.abs(bz*dx-bx*dz)>21;
+        });
+      }else{
+        const portrait=W/H<1;
+        const {x:cx,z:cz}=focus;
+        const orbit=.54+.09*Math.sin(t*.46);
+        const distance=s.page==='podium'?Math.max(142,129/camera.aspect):portrait?Math.max(111,53/camera.aspect):88;
+        camera.position.set(cx-distance*Math.cos(orbit),21+distance*.058,cz+distance*Math.sin(orbit));
+        camera.fov=portrait?52:43;
+        camera.lookAt(cx,10,cz);
+        if(s.page!=='podium'){
+          camera.setViewOffset(W,H,portrait?0:-W*.192,portrait?H*.225:H*.075,W,H);
+        }
+      }
+      camera.updateProjectionMatrix();
+      dome.position.copy(camera.position);
+      if(!i||focus.distanceToSquared(sun.target.position)>220**2){
+        sun.target.position.copy(focus);
+        sun.position.set(focus.x-230,focus.y+490,focus.z+250);
+        w.shadowMap.needsUpdate=true;
+      }
+      w.render(scene,camera);
+    }
+    w.setScissorTest(false);
+  }
+}

@@ -1,4 +1,23 @@
-# Retro Kart GP 3D: World Tour
+# Championship Edition
+
+## AR checks
+
+- Run `node --experimental-default-type=module --test tests/*.test.mjs`.
+- In a fresh browser profile on localhost, run
+  `await (await import('./tools/playtest.mjs')).playtest({extended:true})`.
+  This writes real career data. The standard pass has 42 scenarios and seven
+  cup rounds; extended adds 28 mirrored runs across four classes, including
+  seven five-lap races at 200cc. Both replay lengths must leave scoring intact.
+- Check rear buttons, B/N, pad Y, camera height and throttle while looking back.
+  Confirm split cameras are independent, pause freezes and restart resets.
+- Check custom ordering, map back to scores and full replay on the same track.
+  Verify photo download, return to pause, rematch, podium and World Tour launch.
+- Inspect the lower and upper Neon Harbor crossing, bridge motion, tunnel
+  cameras and final bends. Check moving WebGL frames on desktop and phone
+  layouts, in both split orientations. Physical phone and gamepad checks
+  remain separate from desktop browser emulation.
+
+## Historical: World Tour
 
 ## AF checkpoint (before AG)
 

@@ -10,6 +10,7 @@ const designs=[
 ];
 
 const paint=-1, stripe=-2, lamp=-3;
+const outlets=[[-.68,.68],[-.15,.15],[-.74,-.54,.54,.74],[-.57,.57],[-.72,-.52,.52,.72],[0],[-.67,.67],[-.25,0,.25]];
 function sculpt(model,materials,steelMat,variant){
   const [roof,nose,tail,wing,,style]=designs[variant];
   const black = 0x151827, glass = 0x253756, steel = 0xb0c1d4;
@@ -44,8 +45,26 @@ function sculpt(model,materials,steelMat,variant){
   shell([[-1.04,.88,.83],[-.46,.75,roof],[-.41,.74,roof-.01]],.79,glass);
   box(0,roof,-.44,1.46,.056,.07,black);
   box(0,.844,.23,1.53,.085,1.29,black);
-  box(0,.96,.57,.75,.29,.22,black);
-  box(0,1.10,.58,.55,.09,.22,stripe);
+  // Bucket seats, upholstered bolsters, dashboard and instrument binnacle.
+  box(0,.97,-.36,1.36,.19,.19,black);
+  for(const side of [-1,1]){
+    box(side*.47,1.01,.29,.31,.27,.56,0x31334c);
+    box(side*.43,1.08,.48,.11,.44,.24,stripe).rotation.x=.22;
+    box(side*.715,.98,.12,.085,.16,.86,black);
+    box(side*.58,1.05,-.25,.125,.078,.04,0xbcc2cd);
+  }
+  box(0,1.11,.54,.74,.51,.17,black).rotation.x=.21;
+  box(0,1.34,.62,.42,.155,.16,0x30334e);
+  for(const x of [-.17,0,.17]){
+    part(new T.CylinderGeometry(.074,.074,.05,14),steel,x,1.12,-.278).rotation.x=Math.PI/2;
+    part(new T.CylinderGeometry(.061,.061,.05,14),0x184669,x,1.12,-.267).rotation.x=Math.PI/2;
+    box(x,1.14,-.237,.012,.055,.012,0xff9d40);
+  }
+  for(const x of outlets[variant]){
+    const size=outlets[variant].length===1 ? .15:.098;
+    for(const [r,z,c] of [[size,2.12,steel],[size*.76,2.135,black],[size*.53,2.14,0x352c3e]])
+      part(new T.CylinderGeometry(r,r,.14,18),c,x,.294,z).rotation.x=Math.PI/2;
+  }
   if(variant===2||variant===6){
     box(0,1.56,.04,1.56,.095,1.16,paint);
     box(0,1.615,.04,.28,.025,1.16,stripe);
@@ -102,8 +121,15 @@ function sculpt(model,materials,steelMat,variant){
       part(new T.CylinderGeometry(.114,.114,.04,12),lamp,s*x,.749,2.025).rotation.x=Math.PI/2;
       box(s*x,.765,2.05,.09,.038,.01,0xffab85);
     }
-    for(const [r,z,c] of [[.09,2.12,steel],[.055,2.15,black]])
-      part(new T.CylinderGeometry(r,r,.12,14),c,s*.65,.285,z).rotation.x=Math.PI/2;
+    // Shoulder crease, rocker vents, flared fender lips and diffuser.
+    box(s*1.019,.716,-.26,.026,.021,1.38,stripe);
+    for(let j=0;j<3;j++){
+      box(s*1.012,.39+j*.061,-.665,.055,.034,.38,black);
+      box(s*(.87-j*.113),.165,1.932,.043,.134,.34,black);
+    }
+    box(s*.7,.57,-2.135,.35,.03,.015,0xfbffff);
+    box(s*.96,.99,-.51,.222,.068,.015,glass);
+    part(new T.TorusGeometry(.404,.023,5,24,Math.PI).rotateY(Math.PI/2),black,s*1.072,.379,1.32);
   }
 }
 
@@ -140,8 +166,8 @@ export class Car {
     this.stripe=glossy(0xffffff);
     this.lamp=new T.MeshBasicMaterial({color:0xff2439});
     const glass=glossy(0x213859,100);
-    Object.assign(glass,{envMap,combine:T.MixOperation,reflectivity:.32});
-    Object.assign(this.paint,{envMap,combine:T.MixOperation,reflectivity:.075});
+    Object.assign(glass,{envMap,combine:T.MixOperation,reflectivity:.43});
+    Object.assign(this.paint,{envMap,combine:T.MixOperation,reflectivity:.115});
     glass.specular.setHex(0xbfdfff);
     const materials=new Map([[paint,this.paint],[stripe,this.stripe],[lamp,this.lamp],[0x253756,glass]]);
     const base=glossy(0xffffff);
@@ -152,6 +178,20 @@ export class Car {
     this.wheels=[];
     this.buildWheels();
     this.details();
+    this.steeringWheel=new T.Group();
+    this.body.add(this.steeringWheel);
+    this.steeringWheel.position.set(0,1.111,-.19);
+    this.steeringWheel.rotation.x=-.29;
+    const rim=new T.MeshPhongMaterial({color:0x11131d,shininess:35});
+    mesh(this.steeringWheel,new T.TorusGeometry(.242,.036,8,28),rim);
+    mesh(this.steeringWheel,new T.CylinderGeometry(.071,.071,.055,12),rim).rotation.x=1.57;
+    for(const a of [0,Math.PI,-Math.PI/2]){
+      const spoke=mesh(this.steeringWheel,new T.BoxGeometry(.16,.042,.026),rim);
+      spoke.rotation.z=a;
+      spoke.position.set(.14*Math.cos(a),.14*Math.sin(a),0);
+    }
+    mesh(this.steeringWheel,new T.BoxGeometry(.05,.08,.08),new T.MeshBasicMaterial({color:0xffba44})).position.y=.24;
+    if(ghost)this.steeringWheel.visible=false;
   }
 
   buildBody(racer){
@@ -215,11 +255,27 @@ export class Car {
     mesh(this.body,new T.PlaneGeometry(.53,.158),new T.MeshBasicMaterial({map:plate})).position.set(0,.528,2.072);
     this.fire=new T.Group();
     this.body.add(this.fire);
-    for(const side of [-1,1]){
+    for(let i=0;i<4;i++){
       const plume=mesh(this.fire,new T.ConeGeometry(.115,.82,12),new T.MeshBasicMaterial({color:0x55eeff}));
-      plume.position.set(.65*side,.29,2.55);
+      plume.position.set(0,.29,2.55);
       plume.rotation.x=Math.PI/2;
     }
+    const glow=new T.SpriteMaterial({
+      map:canvasTexture(64,64,g=>{
+        const f=g.createRadialGradient(32,32,0,32,32,32);
+        f.addColorStop(0,'#fff6c0');f.addColorStop(.25,'#ff431e99');f.addColorStop(1,'#ff192100');
+        g.fillStyle=f;g.fillRect(0,0,64,64);
+      }),transparent:true,depthWrite:false,blending:T.AdditiveBlending,
+    });
+    this.glow=new T.Group();
+    this.body.add(this.glow);
+    for(const sign of [-1,1]){
+      const sprite=new T.Sprite(glow);
+      sprite.position.set(sign*.63,.75,2.155);
+      sprite.scale.set(1.13,.74,1);
+      this.glow.add(sprite);
+    }
+    this.glow.visible=false;
     this.bubble=mesh(this.root,new T.SphereGeometry(2.55,22,14),new T.MeshPhongMaterial({color:0x66eaff,transparent:true,opacity:.28,depthWrite:false}));
     this.bubble.position.y=.6;
     this.shadow=mesh(this.root,new T.PlaneGeometry(3.6,5.3),new T.MeshBasicMaterial({
@@ -256,7 +312,7 @@ export class Car {
     this.livery(k.racer,prefs);
     const lift=k.z+k.zOff;
     const road=track.samples[k.sampleIdx];
-    const h=track.elevationAt(k.x,k.y);
+    const h=track.elevationAt(k.x,k.y,k.sampleIdx);
     this.root.position.set(k.x,h+lift+.6,k.y);
     this.root.rotation.set(road?.grade||0,-k.heading-Math.PI/2+(k.spinAngle||0),road?.bank||0,'YXZ');
     this.shadow.position.y=.018-lift/9.6;
@@ -265,11 +321,21 @@ export class Car {
     const pitch=prefs.reducedMotion?0:k.pitch||0;
     this.body.rotation.set(pitch*.055+(k.vz||0)*.0006,0,roll*.06);
     this.body.position.y=prefs.reducedMotion?0:(k.heave||0)/9.6;
+    this.steeringWheel.rotation.z=-(k.steering||0)*1.09;
+    this.glow.visible=!this.ghost && !!k.braking;
     this.driver.rotation.set(-pitch*.11,-(k.steering||0)*.56,roll*.23);
     this.lamp.color.setHex(k.braking?0xff9671:0xf51a37);
     this.bubble.visible=!!k.shield;
     this.bubble.material.opacity=.21+.07*Math.cos(t*6);
     this.fire.visible=k.boostT>0;
+    if(this.fire.visible){
+      const pipes=outlets[RACERS.indexOf(k.racer)];
+      this.fire.children.forEach((p,i)=>{
+        p.visible=i<pipes.length;
+        p.position.x=pipes[i]??0;
+        p.scale.y=1+.29*Math.sin(t*37+i);
+      });
+    }
     for(const w of this.wheels){
       w.pivot.rotation.y=w.front?-(k.steering||0)*.37:0;
       w.wheel.rotation.x=-(k.distance||0)/3.7;
