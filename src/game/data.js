@@ -99,6 +99,8 @@ export const TRACKS = [
 ];
 
 export const MODES = {
+  story:{name:'ADVENTURE',blurb:'THE LAST DETOUR'},
+  online:{name:'ONLINE DUEL',blurb:'PRIVATE RACE'},
   cup: { name: 'GRAND PRIX', blurb: 'PRESET OR CUSTOM CUPS' },
   gp: { name: 'SINGLE RACE', blurb: 'RACE 7 RIVALS WITH ITEMS' },
   tt: { name: 'TIME TRIAL', blurb: 'SOLO. RACE YOUR BEST GHOST.' },

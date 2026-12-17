@@ -1,11 +1,17 @@
 import {T,mesh,Batch,canvasTexture} from './geometry.js';
 import {mulberry32,TAU} from '../engine/math.js';
+import {worldArt} from './worlds.js';
 import {sign} from './road.js';
 
 const hex=n=>'#'+n.toString(16).padStart(6,'0');
 const yaw=p=>-Math.atan2(p.dy,p.dx)-Math.PI/2;
 const side=(p,d,h=0,f=0)=>[p.x-p.dy*d+p.dx*f,p.elevation+h,p.y+p.dx*d+p.dy*f];
 const colorways={
+  toy:['#ce8752','#743e33','#fff3a9','#251446'],
+  haunt:['#514269','#231835','#e7ad46','#621331'],
+  tide:['#4699a7','#184b6d','#ffd67e','#0d5683'],
+  rail:['#725b57','#312537','#ffd048','#722733'],
+  rift:['#333d68','#1c1842','#75ffde','#260f53'],
   dread:['#51435e','#342e49','#e1ae5c','#711c42'],
   magma:['#422f3e','#292232','#ffb42e','#9c3423'],
   cloud:['#b8c9e3','#669ace','#fffde3','#814cc3'],
@@ -18,14 +24,14 @@ export function adventureRoad(t,cut){
   const [light,dark,edge,carpet]=colorways[t.id],rng=mulberry32(11);
   const map=canvasTexture(768,768,(g,w,h)=>{
     g.fillStyle=dark;g.fillRect(0,0,w,h);
-    const blocks=t.id==='dread'||t.id==='magma';
+    const blocks=t.id==='haunt'||t.id==='dread'||t.id==='magma';
     for(let y=0;y<8;y++)for(let x=-1;x<6;x++){
       g.globalAlpha=.65+rng()*.35;
       g.fillStyle=light;
       g.fillRect(x*128+(y%2)*64,y*96,blocks?125:127,blocks?93:95);
     }
     g.globalAlpha=1;
-    if(t.id==='dread'||cut){
+    if(t.id==='haunt'||t.id==='dread'||cut){
       const x=cut?118:230;
       g.fillStyle=carpet;g.fillRect(x,0,w-2*x,h);
       for(const d of [x+16,w-x-16]){
@@ -34,7 +40,20 @@ export function adventureRoad(t,cut){
           g.save();g.translate(d,40+i*96);g.rotate(Math.PI/4);g.fillRect(-9,-9,18,18);g.restore();
         }
       }
-    }else if(t.id==='metro'){
+    }else if(t.id==='toy'||t.id==='rail'){
+      for(let i=0;i<12;i++){
+        g.fillStyle=i%2?'#27172750':'#ffe69720';g.fillRect(0,i*64,w,60);
+        for(let j=0;j<12;j++){
+          g.fillStyle='#28133345';g.fillRect(rng()*w,i*64+rng()*56,65+rng()*88,1+rng()*3);
+        }
+      }
+      for(const x of [151,617]){
+        g.fillStyle='#361c2a';g.fillRect(x-16,0,32,h);
+        g.fillStyle=t.id==='rail'?'#a3a6b3':'#f3bc6f';g.fillRect(x-12,0,24,h);
+        g.fillStyle='#fff3c1';g.fillRect(x-9,0,4,h);
+        for(let j=0;j<12;j++){g.fillStyle='#432e39';g.fillRect(x-3,j*64+21,7,9)}
+      }
+    }else if(t.id==='metro'||t.id==='rift'){
       for(const x of [254,510])for(let i=0;i<3;i++){
         g.fillStyle='white';g.fillRect(x,i*256,8,114);
       }
@@ -94,16 +113,34 @@ function masonry(id,books){
 
 export function obstacleModel(b,t,w){
   const id=t.id;
-  if(id==='magma'){
+  if(id==='toy'){
+    b.box(0,12,0,w,22,21,0xfd4333);
+    b.box(0,15,0,w-3,10,23,0x131d3b);
+    b.box(0,24,0,5,6,5,0xffc231);
+    for(const d of [-1,1]){
+      b.box(7*d,15,12,4,5,2,0x5affec,0,0,b.lit);
+      b.box(d*(w/2+2),11,0,5,12,7,0xffb321);
+    }
+  }else if(id==='tide'){
+    b.orb(0,12,0,14,12,13,0x1b3647);
+    for(let i=0;i<6;i++)b.orb(14*Math.sin(i*1.047),12+12*Math.cos(i*1.047),3,4,4,6,0xff5322,0,0,b.lit);
+    b.box(0,12,11,13,4,6,0xffff87,0,0,b.lit);
+  }else if(id==='rail'){
+    b.box(0,12,0,w,20,20,0x8b321d);
+    for(const d of [-1,1]){
+      b.box(d*w*.31,12,0,4,22,23,0xffca56);
+      b.box(0,12+d*7,0,w+1,3,22,0xffe685);
+    }
+  }else if(id==='magma'){
     b.orb(0,12,0,15,14,15,0x482b37);
     for(let j=0;j<6;j++)b.box(11*Math.sin(j),8*Math.cos(j),0,5,5,27,0xff6727,0,0,b.lit);
-  }else if(id==='dread'){
+  }else if(id==='dread'||id==='haunt'){
     // A ghostly court guard with a trailing shroud.
     b.orb(0,16,0,13,13,11,0x74e5bc,0,0,b.lit);
     b.add(b.tube,0,9,0,13,14,11,0x74e5bc,0,0,b.lit);
     for(const s of [-1,1])b.orb(4*s,17,10,2.6,4,2,0x171432);
     for(let i=-2;i<=2;i++)b.orb(i*5,3,0,3,3,9,0x74e5bc,0,0,b.lit);
-  }else if(id==='metro'){
+  }else if(id==='metro'||id==='rift'){
     b.box(0,9,0,w,13,22,0xffaf18);
     b.box(0,18,0,w*.8,9,18,0x151339);
     for(const d of [-1,1]){
@@ -169,7 +206,7 @@ function clock(scene,b,p,spin){
 }
 
 function halls(scene,b,t,spin,live,api){
-  const {ribbon,glow,solid,gantry}=api,id=t.id,castle=id==='dread',sea=id==='abyss';
+  const {ribbon,glow,solid,gantry}=api,id=t.id,castle=id==='dread'||id==='haunt',sea=id==='abyss'||id==='tide';
   const stone=masonry(id,false),books=castle?masonry(id,true):stone;
   const trim=glow(t.accent),beam=solid(0x241e38);
   const glass=new T.MeshPhongMaterial({color:0x8ef5ff,transparent:true,opacity:.14,depthWrite:false,side:T.DoubleSide});
@@ -178,14 +215,14 @@ function halls(scene,b,t,spin,live,api){
     const step=secret?Math.hypot(list[70].x-list[69].x,list[70].y-list[69].y):t.length/list.length;
     const wall=sea?glass:name==='FALSE BOOKCASE'?books:stone;
     const band=(p,q,mat)=>ribbon(scene,t,list,a,end,p,q,mat,step);
+    const roof=[];
     for(const d of [-1,1]){
       const x=d*wide;
-      band([x,-12],[x,height-28],wall);
-      band([x,height-28],[x*.7,height],wall);
-      band([x-d,3],[x-d,6],trim);
-      band([x-d,height-36],[x-d,height-32],trim);
+      roof.push(band([x,-12],[x,height-28],wall),band([x,height-28],[x*.7,height],wall),
+        band([x-d,3],[x-d,6],trim),band([x-d,height-36],[x-d,height-32],trim));
     }
-    band([-wide*.7,height],[wide*.7,height],sea?glass:beam);
+    roof.push(band([-wide*.7,height],[wide*.7,height],sea?glass:beam));
+    if(name==='DINING CAR')live.push(()=>{for(const o of roof)o.visible=t.stage===1});
     const stride=Math.round(117/step);
     for(let i=a;i<=end;i+=stride){
       const p=list[i],dir=yaw(p),j=(i-a)/stride;
@@ -297,7 +334,8 @@ export function adventureArt(scene,b,t,spin,live,api){
   const paths=[s,...t.shortcuts.map(sc=>sc.points)];
   const clear=(x,z,r)=>paths.every(list=>list.every(p=>(p.x-x)**2+(p.y-z)**2>r*r));
   halls(scene,b,t,spin,live,api);
-  const ocean=id==='abyss',keep=id==='dread',hot=id==='magma',sky=id==='cloud',city=id==='metro';
+  if(t.unleashed)worldArt(scene,b,t,live,api,clear);
+  const ocean=id==='abyss'||id==='tide',keep=id==='dread'||id==='haunt',hot=id==='magma',sky=id==='cloud',city=id==='metro';
   const fog=scene.fog;
   if(keep||ocean)fog.near=180;
   const arrows=[sign('<<<','#1d1932','#ffde5d'),sign('>>>','#1d1932','#ffde5d')];
@@ -346,6 +384,7 @@ export function adventureArt(scene,b,t,spin,live,api){
       b.box(x,h+58,z,7,33,7,0x736f80);b.box(x,h+63,z,23,6,7,0x736f80,yaw(p));
     }
   }
+  if(t.unleashed&&!keep&&!ocean)return;
   for(let i=0;i<240;i++){
     const x=rng()*7450-660,z=rng()*7450-660,h=80+rng()*470;
     if(!clear(x,z,city?245:315))continue;
@@ -429,7 +468,7 @@ export function adventureArt(scene,b,t,spin,live,api){
         school.orb(f+12,v+3,f+5,2,2,2,0x1c2235);
       }
       school.finish();u.rotation.y=yaw(p);
-      spin.push(time=>{u.position.y=h+21*Math.sin(time+i);u.position.x=x+85*Math.cos(time*.5+i)});
+      spin.push(time=>{u.position.y=(id==='tide'?Math.min(-121,h):h)+21*Math.sin(time+i);u.position.x=x+85*Math.cos(time*.5+i)});
     }else if(sky || id==='flux'){
       u.rotation.y=yaw(p);
       const c=glow(i%3?t.accent:t.trim);
@@ -456,7 +495,7 @@ export function adventureArt(scene,b,t,spin,live,api){
     const flood=mesh(scene,new T.PlaneGeometry(13500,13500),new T.MeshBasicMaterial({
       color:0x24cff8,transparent:true,opacity:.3,depthWrite:false,side:T.DoubleSide}));
     flood.position.set(3072,-310,3072);flood.rotation.x=-Math.PI/2;
-    live.push(()=>flood.position.y=-295+t.stage*74);
+    live.push(()=>flood.position.y=id==='tide'?-42:-295+t.stage*74);
     const p=s[t.anchor(4.2)];
     const wreck=new T.Group();scene.add(wreck);wreck.position.set(...side(p,t.mirror?-345:345,-24));wreck.rotation.set(.26,yaw(p),-.21);
     const wood=solid(0x844437);

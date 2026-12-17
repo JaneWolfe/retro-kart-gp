@@ -3,7 +3,7 @@ import {angleLerp} from '../engine/math.js';
 // A rolling 30 Hz finish and a bounded, progressively sampled full recording.
 const capacity=240;
 const CAMERAS=['AUTO','CHASE','TRACKSIDE','AERIAL','FRONT'];
-const fields=['x','y','z','zOff','heading','spinAngle','sampleIdx','steering','speed',
+const fields=['x','y','z','zOff','heading','spinAngle','sampleIdx','steering','speed','wing','submerged','magnetic',
   'branch','branchU','out','trickAngle','trickDir','gliding','power','waveT','fallT','recoveryT','distance','roll','pitch','heave','vz','braking','shield','boostT','surface'];
 
 export class FinishTape {
@@ -46,6 +46,7 @@ export class FinishTape {
     }
     const frame=this.frames[this.next]??={karts:[],particles:[],trails:[],time:0};
     frame.time=race.time;
+    if(race.broken?.length)frame.broken=race.broken.slice();
     frame.stage=race.track?.stage;frame.changedAt=race.track?.changedAt;
     frame.weather=race.weather;
     frame.obstacles=race.track?.skyway ? [] : race.obstacles?.map(({x,y,cooldown})=>({x,y,cooldown}));

@@ -292,6 +292,14 @@ export class Car {
     this.plate=plate;
     this.wings=new T.Group();
     this.body.add(this.wings);
+    this.jets=new T.Group();
+    this.body.add(this.jets);
+    const neon=new T.MeshBasicMaterial({color:0x5effff});
+    for(const d of [-1,1]){
+      const fan=mesh(this.jets,new T.TorusGeometry(.335,.057,6,22),neon);
+      fan.position.set(d*.78,.59,2.19);
+      for(let i=0;i<3;i++)mesh(fan,new T.BoxGeometry(.095,.61,.07),this.stripe).rotation.z=i*Math.PI/3;
+    }
     for(const side of [-1,1]){
       const wing=new T.BufferGeometry();
       wing.setAttribute('position',new T.Float32BufferAttribute([
@@ -392,7 +400,10 @@ export class Car {
       if(k.trickDir)this.root.rotateZ(trick*k.trickDir);
       else this.root.rotateY(trick);
     }
-    this.wings.visible=!!k.gliding;
+    this.jets.visible=!!k.submerged;
+    if(k.submerged)for(const fan of this.jets.children)fan.rotation.z=t*18;
+    this.wings.visible=k.wing>.06 || !!k.gliding;
+    this.wings.scale.x=prefs.reducedMotion?1:Math.max(.08,k.wing??1);
     this.wave.visible=k.waveT>0;
     if(this.wave.visible){
       this.wave.scale.setScalar(1+(1-k.waveT/.46)*16);
@@ -422,6 +433,7 @@ export class Car {
       });
     }
     for(const w of this.wheels){
+      w.pivot.rotation.z=k.magnetic?w.side*1.26:0;
       w.pivot.rotation.y=w.front?-(k.steering||0)*.37:0;
       w.wheel.rotation.x=-(k.distance||0)/3.7;
       const bump=k.surface===2 && !prefs.reducedMotion ? .034*Math.sin(t*70+w.side):0;

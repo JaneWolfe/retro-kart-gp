@@ -42,6 +42,11 @@ const SONGS = {
 };
 
 for(const [id,bpm,roots,pattern,voice] of [
+  ['toy',146,[48,53,50,55],[0,2,3,-1,2,-1,1,0,2,1,3,-1,3,-1,2,-1],'triangle'],
+  ['haunt',122,[38,33,34,37,38,41,39,33],[0,-1,-1,1,2,-1,-1,0,3,-1,1,-1,2,-1,0,-1],'sine'],
+  ['tide',136,[50,45,47,43],[3,-1,1,2,-1,0,1,-1,2,3,-1,2,0,-1,1,-1],'sine'],
+  ['rail',159,[43,48,45,50],[0,-1,2,0,1,2,-1,3,0,-1,2,0,3,1,-1,2],'triangle'],
+  ['rift',174,[40,47,45,43],[0,1,2,-1,0,2,1,3,0,2,-1,3,1,2,3,-1],'triangle'],
   ['dread',124,[38,39,38,33,34,31,33,37],[0,-1,2,1,3,-1,-1,0,2,-1,3,-1,1,-1,0,-1],'triangle'],
   ['magma',164,[40,43,38,35],[0,0,1,-1,2,0,1,3,-1,1,2,-1,3,-1,1,2],'sawtooth'],
   ['cloud',148,[53,50,48,46],[3,-1,1,0,2,-1,3,1,-1,2,0,2,-1,1,0,-1],'sine'],
@@ -62,7 +67,7 @@ for(const [id,bpm,roots,pattern,voice] of [
   ['castle',154,[40,36,38,35],[3,2,1,2,0,2,1,-1,2,1,0,1,3,2,1,2],'square'],
 ]){
   SONGS[id]={...SONGS.race,bpm,voice,lead:pattern,leadVol:voice==='sine' ? .23:.085,
-    chords:roots.map((r,i)=>[r,id==='dread'||(id==='castle'||id==='canyon'?i%2===0:i===2)])};
+    chords:roots.map((r,i)=>[r,id==='haunt'||id==='dread'||(id==='castle'||id==='canyon'?i%2===0:i===2)])};
 }
 
 class AudioSys {
@@ -115,9 +120,27 @@ class AudioSys {
 
   setMuted(m) {
     this.muted = m;
+    if(m)this.silence();
     if (this.master) this.master.gain.setTargetAtTime(m ? 0 : 1, this.ctx.currentTime, 0.02);
   }
   toggleMute() { this.setMuted(!this.muted); return this.muted; }
+
+  silence(){
+    if(this.line)globalThis.speechSynthesis?.cancel();
+    this.line=null;
+  }
+
+  announce(text){
+    const synth=globalThis.speechSynthesis;
+    if(!synth||!this.unlocked||this.muted||!this.sfxVol)return;
+    this.voice??=synth.getVoices().find(v=>v.localService && /^en[-_]US$/i.test(v.lang));
+    if(!this.voice)return;
+    this.silence();
+    const line=this.line=new SpeechSynthesisUtterance(text);
+    line.voice=this.voice;line.lang='en-US';line.rate=1.02;line.pitch=.93;line.volume=this.sfxVol;
+    line.onend=line.onerror=()=>{if(this.line===line)this.line=null};
+    synth.speak(line);
+  }
 
   _musicTarget() {
     return 0.55 * this.musicVol * (this.ducked ? 0.33 : 1);
@@ -270,6 +293,9 @@ class AudioSys {
     const [root, minor] = song.chords[bar % song.chords.length];
     const tones = [root + 12, root + 12 + (minor ? 3 : 4), root + 19, root + 24];
     const when = t - this.ctx.currentTime;
+    if(this.intensity && sub%4===2){
+      this._tone({f0:midiFreq(tones[bar%3]+12),dur:stepDur*2,type:'triangle',vol:.09,when,dest:this.musicGain});
+    }
     // Offbeat chords and a softer answering phrase every other bar.
     if(sub===2 || sub===10)for(const note of tones.slice(0,3)){
       this._tone({f0:midiFreq(note),dur:stepDur*4,type:'sine',vol:.068,when,dest:this.musicGain});
@@ -376,6 +402,25 @@ class AudioSys {
     const t = this.ctx.currentTime;
     const load = listener?.braking ? 0 : listener?.throttle || 0;
     this.finalLap=finalLap;
+    this.intensity=boost||drift;
+    if(listener && t>=(e.nextAmbient||0)){
+      e.nextAmbient=t+3.8;
+      if(listener.submerged){
+        for(let i=0;i<5;i++)this._tone({f0:270+i*50,f1:900,dur:.16,when:i*.13,vol:.047,type:'sine'});
+        e.nextAmbient=t+1.6;
+      }else if(setting==='rail'){
+        if(tunnel>.3)for(const f0 of [311,370,466])this._tone({f0,f1:f0*.93,dur:1.5,vol:.077,type:'triangle'});
+        else{
+          const interval=.19-.1*speed01;
+          for(let j=0;j<4;j++)this._noise({dur:.062,freq:j%2?950:540,vol:.076,when:j*interval});
+          e.nextAmbient=t+interval*5;
+        }
+      }else if(setting==='haunt'){
+        for(const f0 of [146,294,436,623])this._tone({f0,dur:2.7,vol:.074,type:'sine'});
+      }else if(setting==='toy'){
+        this._tone({f0:listener.branch?880:220,f1:listener.branch?1760:93,dur:.32,vol:.067,type:'triangle'});
+      }else if(listener.magnetic)this._tone({f0:65,f1:255,dur:1.48,type:'sine',vol:.12});
+    }
     const gear=listener?.gear;
     const [pitch,harmonic,cutoff]=MOTORS[listener?.racer?.id]||MOTORS.blaze;
     const rpm=Math.max(speed01,listener?.rev||0);
@@ -395,7 +440,7 @@ class AudioSys {
     const surface = listener?.airborne ? null : listener?.surface;
     const kerb = surface === SURF.CURB, dirt = surface === SURF.DIRT, ice = surface === SURF.ICE;
     if (kerb) f += Math.sin(t*95)*17;
-    e.wind.frequency.setTargetAtTime((rain ? 2200 : setting === 'powder' ? 850 : 460) + 300*speed01,t,.12);
+    e.wind.frequency.setTargetAtTime(listener?.submerged?175:(rain ? 2200 : setting === 'powder' ? 850 : 460) + 300*speed01,t,.12);
     e.windGain.gain.setTargetAtTime(listener ? (rain ? .047 : .016) * (1-tunnel) + speed01**2*.14*(1-.65*listener.draft) : 0,t,.08);
     if(listener && gear!==e.lastGear && e.lastGear!=null && listener.throttle>.5 && t>=(e.shiftEnd||0)){
       e.shiftEnd=t+.11;
@@ -444,6 +489,8 @@ class AudioSys {
   }
 
   engineStop() {
+    this.silence();
+    this.intensity=false;
     const e = this.engine;
     if (!e) return;
     const t = this.ctx.currentTime;

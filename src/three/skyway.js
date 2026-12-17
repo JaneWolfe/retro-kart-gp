@@ -102,7 +102,7 @@ function ribbonRoad(scene,t){
       let last=start+1;
       while(last<end && section(last)===d && fenced(last)===rail &&
             (bypass?!road.sky||![34,101].includes(last):t.inside(last)===t.inside(start)) && last-start<96)last++;
-      const root=d?.travel?new T.Group():scene;
+      const root=d?.travel||d?.breakAt?new T.Group():scene;
       if(root!==scene){
         scene.add(root);
         plates.push({root,d,p:list[Math.floor((d.from+d.to)/2)]});
@@ -199,6 +199,7 @@ function hazards(scene,t){
     }
     b.finish();
     const p=o.p;
+    root.userData.roadHazard=true;
     const line=mesh(scene,new T.BoxGeometry(132,1,3),glow(0xff6955));
     line.position.set(p.x,p.elevation+.35,p.y);
     root.rotation.y=line.rotation.y=-Math.atan2(p.dy,p.dx)-Math.PI/2;
@@ -208,6 +209,7 @@ function hazards(scene,t){
       const {x,y}=hazardPose(o,time);
       root.position.set(x,t.elevationAt(x,y,o.idx),y);
       head.position.y=1+Math.sin(time*5+o.idx);
+      if(t.id==='toy')head.rotation.y=.22*Math.cos(time*3);
       if(t.id==='magma')head.rotation.z=time*4;
       if(t.id==='cloud'||t.id==='flux')head.rotation.y=time*3;
     };
@@ -217,11 +219,11 @@ function hazards(scene,t){
 export function skyCircuit(scene,b,t,sun,dome,reflection,cycle,sky){
   const plates=ribbonRoad(scene,t),obstacles=hazards(scene,t);
   const rng=mulberry32(345),night=sky==='NIGHT',solar=t.id==='sol';
-  const ground=mesh(scene,new T.PlaneGeometry(18000,18000),glow(t.adventure?({dread:0x171630,magma:0xe0351f,cloud:0x79ccfc,abyss:0x04364f,metro:0x161032,flux:0x221344})[t.id]:night?0x16204e:solar?0xfb8c74:0x67bae7));
+  const ground=mesh(scene,new T.PlaneGeometry(18000,18000),glow(t.adventure?({toy:0x24123d,haunt:0x100819,tide:0x064957,rail:0x6a4547,rift:0x351156,dread:0x171630,magma:0xe0351f,cloud:0x79ccfc,abyss:0x04364f,metro:0x161032,flux:0x221344})[t.id]:night?0x16204e:solar?0xfb8c74:0x67bae7));
   ground.position.set(3072,-610,3072);ground.rotation.x=-Math.PI/2;
   for(const tube of t.tunnels){
     portal(scene,b,t,tube);
-    gantry(scene,b,t.samples[tube.a-4],'GRAVITY LOOP',t.accent,192,122);
+    gantry(scene,b,t.samples[tube.a-4],tube.wall?'WALL RIDE':'GRAVITY LOOP',t.accent,192,122);
   }
   const pads=[padTexture(false),padTexture(true)];
   const kickers=[],lanes=[];
@@ -274,7 +276,7 @@ export function skyCircuit(scene,b,t,sun,dome,reflection,cycle,sky){
     for(const update of spin)update(time);
     cycle.value=sky==='CYCLE' ? .5-.5*Math.cos(time*Math.PI/66):0;
     scene.fog.color.copy(fog).lerp(new T.Color(0x292252),cycle.value);
-    scene.fog.far=t.id==='dread'?1630:t.id==='abyss'?1830:weather==='CLEAR'?3100:2180;
+    scene.fog.far=t.id==='haunt'?1240:t.id==='dread'?1630:t.id==='abyss'?1830:weather==='CLEAR'?3100:2180;
     sun.intensity=base*(1-.65*cycle.value);
   }};
 }

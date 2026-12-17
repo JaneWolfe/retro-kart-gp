@@ -3,6 +3,7 @@ import { input } from '../engine/input.js';
 import { audio } from '../engine/audio.js';
 import { clamp } from '../engine/math.js';
 import { CUPS } from './career.js';
+import { STORY } from './worlds.js';
 import { encodeGhost } from './ghost.js';
 import { RACERS, TRACKS, PAINTS, DIFFICULTIES, LAP_OPTIONS, MODES as GAME_MODES } from './data.js';
 
@@ -68,7 +69,7 @@ export class OptionsScene {
         this.game.loadTrack(this.game.track.id);
       }},
       {label:'REAR MIRROR',value:p.liveMirror?'ON':'OFF',change:()=>{p.liveMirror=!p.liveMirror}},
-      cycle('QUALITY','quality',['AUTO','HIGH','LOW']),
+      cycle('QUALITY','quality',['AUTO','HIGH','LOW','COMPACT']),
       { label: 'MUSIC VOL', value: `${Math.round(p.musicVol * 100)}%`, change: (d) => { p.musicVol = clamp(Math.round((p.musicVol + d * 0.1) * 10) / 10, 0, 1); this.game.applyPrefs(); } },
       { label: 'SFX VOL', value: `${Math.round(p.sfxVol * 100)}%`, change: (d) => { p.sfxVol = clamp(Math.round((p.sfxVol + d * 0.1) * 10) / 10, 0, 1); this.game.applyPrefs(); } },
       {
@@ -89,6 +90,8 @@ export class OptionsScene {
       { label: 'REDUCED MOTION', value: p.reducedMotion ? 'ON' : 'OFF', change: () => { p.reducedMotion = !p.reducedMotion; } },
       cycle('LIGHT', 'sky', ['AUTO', 'DAY', 'DUSK', 'NIGHT','CYCLE']),
       cycle('WEATHER', 'weather', ['AUTO', 'DYNAMIC', 'CLEAR', 'RAIN', 'SNOW']),
+      cycle('ANNOUNCER','announcer',['US','CAPTIONS','OFF']),
+      {label:'THE SHORTCUT',value:p.navigator?'ON':'OFF',change:()=>{p.navigator=!p.navigator}},
       { label: 'BACK', value: '', change: null },
     ];
   }
@@ -136,7 +139,7 @@ export const CONTROL_ROWS = [
   ['F', 'FULLSCREEN'],
   ['`', 'DEBUG OVERLAY'],
   ['PAD: STICK', 'STEER + MENUS'],
-  ['PAD: A / B', 'GAS+SELECT / BRAKE'],
+  ['PAD: A / B', 'GAS + SELECT / BRAKE + BACK'],
   ['PAD: X LB RT', 'ITEM / DRIFT / GAS'],
   ['V / G / PAD RB', 'JUMP / TRICK / HOLD TO GLIDE'],
   ['PAD: START SEL', 'PAUSE / BACK'],
@@ -177,10 +180,10 @@ export class CreditsScene {
 // ---- Mode select --------------------------------------------------------------------
 
 export class ModeSelectScene {
-  constructor(game, selected = 'cup') {
+  constructor(game, selected = 'story') {
     this.game = game;
     this.t = 0;
-    this.modes = Object.keys(GAME_MODES);
+    this.modes = Object.keys(GAME_MODES).filter(id=>id!=='online'||game.online);
     this.sel = this.modes.indexOf(selected);
   }
 
@@ -210,6 +213,27 @@ function copyBest(game, event, book = game.ghosts) {
   game.toast('BEST GHOST COPIED');
 }
 
+export class ChapterScene {
+  constructor(game,racerId){
+    this.game=game;
+    this.racerId=racerId;
+    this.chapters=TRACKS.filter(t=>t.unleashed);
+    this.sel=Math.max(0,this.chapters.findIndex(t=>t.id===game.career.stats.nextChapter));
+    this.t=0;
+  }
+  update(dt){
+    this.t+=dt;
+    const n=this.chapters.length;
+    this.sel=(this.sel+(menuNav()||0)+n)%n;
+    if(input.justPressed('back'))this.game.setScene(new SelectScene(this.game,'story',null,this.racerId));
+    else if(input.justPressed('start')){
+      audio.sfx('select');
+      const order=this.chapters.slice(this.sel).map(t=>TRACKS.indexOf(t));
+      this.game.startCup(this.racerId,order,STORY);
+    }
+  }
+}
+
 export class CupSelectScene {
   constructor(game,racerId) {
     this.game=game;
@@ -224,7 +248,7 @@ export class CupSelectScene {
     const nav=menuNav();
     if(nav){
       this.sel=(this.sel+nav+n)%n;
-      if(this.building)this.customPage=Math.min(1,Math.floor(this.sel/10));
+      if(this.building)this.customPage=Math.floor(Math.min(this.sel,TRACKS.length-1)/10);
     }
     if(input.justPressed('back')){
       if(this.building){this.building=false;this.sel=CUPS.length-1}
@@ -255,7 +279,7 @@ export class TrackSelectScene {
     this.racerId = racerId;
     this.secondId = secondId;
     this.t = 0;
-    this.sel = TRACKS.findIndex(tr=>tr.adventure);
+    this.sel = TRACKS.findIndex(tr=>tr.unleashed);
   }
 
   copyGhost(event) {
@@ -350,15 +374,18 @@ export class SelectScene {
     }
     if (input.justPressed('back')) {
       audio.sfx('back');
-      this.game.setScene(this.first ? new SelectScene(this.game, this.mode, null, this.first)
+      if(this.mode==='online')this.game.invite=null;
+      this.game.setScene(this.first && this.mode==='vs' ? new SelectScene(this.game, this.mode, null, this.first)
         : new ModeSelectScene(this.game, this.mode));
       return;
     }
     if (input.justPressed('start')) {
       audio.sfx('select');
       const id = RACERS[this.sel].id;
-      if (this.mode === 'vs' && !this.first) this.game.setScene(new SelectScene(this.game, this.mode, id));
+      if(this.mode==='online'&&this.game.invite)this.game.startRace(id,'online');
+      else if (this.mode === 'vs' && !this.first) this.game.setScene(new SelectScene(this.game, this.mode, id));
       else if(this.mode==='cup')this.game.setScene(new CupSelectScene(this.game,id));
+      else if(this.mode==='story')this.game.setScene(new ChapterScene(this.game,id));
       else this.game.setScene(new TrackSelectScene(this.game, this.mode, this.first || id, this.first ? id : null));
     }
   }

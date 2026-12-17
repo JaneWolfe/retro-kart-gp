@@ -7,7 +7,7 @@ import {world} from './world.js';
 import {RACERS,TRACKS} from '../game/data.js';
 import {clamp,mulberry32} from '../engine/math.js';
 import {RaceScene} from '../game/race.js';
-import {SelectScene,TrackSelectScene} from '../game/scenes.js';
+import {ChapterScene,SelectScene,TrackSelectScene} from '../game/scenes.js';
 
 function pool(scene,n,geometry,material){
   return Array.from({length:n},()=>mesh(scene,geometry,material));
@@ -182,7 +182,8 @@ export class Renderer {
   }
   setup(game){
     const key=game.track.recordKey+game.sky;
-    if(this.key===key)return;
+    if(this.key===key && this.course===game.track)return;
+    this.course=game.track;
     if(this.env){this.env.release();dispose(this.env.scene)}
     this.studio=null;
     this.key=key;
@@ -190,6 +191,9 @@ export class Renderer {
     const scene=this.env.scene;
     this.cars=Array.from({length:9},(_,i)=>new Car(scene,i===8,this.env.reflection));
     this.fx=effects(scene,game.track);
+    this.hazards=scene.children.filter(o=>o.userData.roadHazard);
+    this.fill=new T.PointLight(0xffecd3,12500,175);
+    scene.add(this.fill);
     this.headlamp=new T.SpotLight(0xfff6c2,54000,360,.54,.64,1.85);
     scene.add(this.headlamp,this.headlamp.target);
   }
@@ -214,21 +218,29 @@ export class Renderer {
     const race=s instanceof RaceScene?s:s.replay?.current;
     const t=game.prefs.reducedMotion?0:race?race.time:s.t||0;
     if(s instanceof TrackSelectScene && TRACKS[s.sel].id!==game.track.id) game.loadTrack(TRACKS[s.sel].id);
+    if(s instanceof ChapterScene && s.chapters[s.sel].id!==game.track.id)game.loadTrack(s.chapters[s.sel].id);
     if(s.page==='map' && game.cup.next.id!==game.track.id) game.loadTrack(game.cup.next.id);
     this.setup(game);
     if(game.prefs.quality==='AUTO')this.adapt(dt);
-    else this.scale=game.prefs.quality==='HIGH'?1:.64;
-    const low=game.prefs.quality==='LOW'||(game.prefs.quality==='AUTO'&&this.scale<.7);
+    else this.scale=game.prefs.quality==='HIGH'?1:game.prefs.quality==='COMPACT'?.5:.64;
+    const compact=game.prefs.quality==='COMPACT';
+    const low=compact||game.prefs.quality==='LOW'||(game.prefs.quality==='AUTO'&&this.scale<.7);
     this.webgl.shadowMap.enabled=!low;
     this.resize();
     const {scene,sun,dome}=this.env;
     const {camera,webgl:w}=this;
     const track=game.track;
+    this.fill.visible=!race && track.unleashed && game.sky==='NIGHT';
+    if(this.fill.visible){
+      const p=track.samples[12];
+      this.fill.position.set(p.x-32,p.elevation+49,p.y+38);
+    }
     const weather=race?.weather||game.weather;
     track.stage=race?.stage??(race?track.stage:1);
     if(race?.changedAt!=null)track.changedAt=race.changedAt;
     track.moveBridge(race?.time??t);
     this.env.animate(t,weather,race);
+    if(compact)scene.fog.far=Math.min(scene.fog.far,1400);
     this.fx.update(race,t);
     const podium=s.page==='podium', garage=s instanceof SelectScene;
     if(podium||garage){
@@ -269,11 +281,11 @@ export class Renderer {
         car.shadow.position.y=.018;
         car.shadow.material.opacity=1;
         car.lamp.color.setHex(0xfe2041);
-        car.wings.visible=car.wave.visible=false;
+        car.jets.visible=car.wings.visible=car.wave.visible=false;
         car.fire.visible=car.bubble.visible=car.glow.visible=false;
         car.steeringWheel.rotation.z=-.23;
         car.body.position.y=s instanceof SelectScene ? .008*Math.cos(t*3):0;
-        for(const wheel of car.wheels)wheel.pivot.rotation.y=wheel.front?-.15:0;
+        for(const wheel of car.wheels)wheel.pivot.rotation.set(0,wheel.front?-.15:0,0);
       });
     }
     const photo=race?.photo;
@@ -288,6 +300,8 @@ export class Renderer {
       const x=i&&vertical?W:0,y=!i&&split&&!vertical?H:0;
       let drivingView=0;
       camera.aspect=W/H;
+      camera.far=compact?1600:4400;
+      dome.scale.setScalar(compact?.4:1);
       camera.clearViewOffset();
       let focus=this.cars[0].root.position;
       this.headlamp.visible=false;
@@ -403,7 +417,7 @@ export class Renderer {
           camera.setViewOffset(W,H,portrait?0:-W*.192,portrait?H*(garage ? .26 : .225):H*.075,W,H);
         }
       }
-      if(s instanceof TrackSelectScene || s.page==='map'){
+      if(s instanceof TrackSelectScene || s instanceof ChapterScene || s.page==='map'){
         const preview=track.adventure && t%12<7;
         const cursor=26+(t*15)%1380, index=Math.floor(cursor), f=cursor-index;
         const point=i=>{
@@ -431,7 +445,26 @@ export class Renderer {
         w.shadowMap.needsUpdate=true;
       }
       w.setViewport(x,y,W,H);w.setScissor(x,y,W,H);
+      const dive=track.id==='tide' && camera.position.y<-42;
+      // Only mask props between this chase lens and the driver. Other players
+      // and the rear mirror must still see the same obstacle.
+      const masked=[];
+      if(view&&!photo&&!race.flyby&&!drivingView&&!view.rear){
+        const ax=focus.x-camera.position.x,az=focus.z-camera.position.z;
+        for(const o of this.hazards){
+          if(!o.visible)continue;
+          const x=o.position.x-camera.position.x,z=o.position.z-camera.position.z;
+          const f=(x*ax+z*az)/(ax*ax+az*az);
+          if(f>0&&f<.91&&Math.hypot(x-f*ax,z-f*az)<34){
+            masked.push(o);o.visible=false;
+          }
+        }
+      }
+      const clearFog=dive?scene.fog:null;
+      if(dive)scene.fog=this.deepFog??=new T.Fog(0x067691,28,870);
       w.render(scene,camera);
+      for(const o of masked)o.visible=true;
+      if(dive)scene.fog=clearFog;
       if(drivingView)this.cockpit.draw(w,W/H,view.player,this.cars[i].paint.color,drivingView===4);
     }
     w.setScissorTest(false);

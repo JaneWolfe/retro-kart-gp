@@ -1,18 +1,51 @@
-# Skybreak GP 2.0: Overdrive
+# Skybreak GP 3.1: Worlds Unleashed Online
 
-Local playtesting branch: `codex/overdrive`.
-All twenty circuits, eight racers, eight paints, custom parts and nine modes are open.
+Hosting branch: `codex/worlds-online`. All 25 circuits, eight racers, eight paints,
+custom parts and ten offline modes are open. The hosted version adds Online Duel.
 WebGL 2 is required. The game includes Three.js and generates its assets locally.
+
+## Put it online
+
+[Deploy this branch on Render](https://render.com/deploy?repo=https://github.com/JaneWolfe/retro-kart-gp/tree/codex/worlds-online)
+
+1. Sign in, review the single **Free** web service in Frankfurt and approve the deployment.
+2. Open the service's **onrender.com** address once the build succeeds. Share that address
+   for solo play. Friends only need a browser and keyboard or controller.
+3. For a private race, choose **Race > Online Duel**, select your driver and course,
+   then **Create Room > Copy Invite**. Send that link privately. Your friend opens
+   it, picks a different driver and chooses **Join Room**. Both select **Ready**.
+
+If the shortcut doesn't select the branch, use **New > Web Service** in the
+[Render dashboard](https://dashboard.render.com/). Connect `JaneWolfe/retro-kart-gp`,
+choose `codex/worlds-online`, Node, Free, and use `npm ci --include=dev && npm run build`
+as the build command and `npm start` as the start command. Use a single instance.
+The [free service](https://render.com/docs/free) can take about a minute to wake
+after 15 minutes idle. The blueprint disables automatic redeploys.
+
+Each room has two seats. Anyone with the invite can occupy the second seat.
+The host sets engine, mirror and laps in Options before creating the room.
+The server runs the simulation, with normal circuit weather, items, drafting and collisions.
+The race stays live while a menu is open. The second player gets 30 seconds to
+finish after the winner. Both players can request a rematch. Hosting alone expires
+after 15 minutes; the ready check allows 10 minutes, races 30, and results 5.
+Leaving, disconnecting or restarting the server closes the room. No accounts,
+online leaderboard or career writes. Results and rooms live in memory only.
+
+To try it locally, use Node 22.14 or newer and run `npm ci`, `npm run build`
+and `npm start`, then open [the local game](http://127.0.0.1:8787/) in two windows.
+Localhost invites only work on the same computer. Static hosting and the
+double-click file support offline modes, not Online Duel.
 
 ## Play on this Mac
 
-Double-click **[Play Overdrive.html](Play%20Overdrive.html)**.
+Double-click **[Play Worlds Unleashed.html](Play%20Worlds%20Unleashed.html)**.
+The previous build, **[Overdrive 2.0](Play%20Overdrive.html)**, has its own launcher and saves.
 No service or installation needed. Opening the root index.html from Finder
 also redirects to the standalone version. Use the same launch method each
 time to keep the same browser saves.
 
 The original **[Skybreak GP](Play%20Skybreak%20GP.html)** and **[Championship 2.0](Play%20Championship%202.html)** also work offline.
-For the local server version, double-click **Play 3D.command** for Overdrive,
+For the local server version, double-click **Play 3D.command** for Worlds Unleashed,
 **Play Championship.command** for 1.0, **Play World Tour.command**
 for the preserved World Tour, **Play Phase X.command**
 for the three-circuit 3D milestone or **Play GT.command** for the original GT.
@@ -23,7 +56,8 @@ use the address opened by the launcher.
 
 Alternatively, run `python3 -m http.server 8000 --bind 127.0.0.1` in this folder:
 
-- [Play Overdrive](http://localhost:8000/?build=overdrive)
+- [Play Worlds Unleashed](http://localhost:8000/?build=worlds-3)
+- [Play Overdrive](http://localhost:8000/Play%20Overdrive.html)
 - [Play Skybreak GP](http://localhost:8000/Play%20Skybreak%20GP.html)
 - [Play Championship 2.0](http://localhost:8000/Play%20Championship%202.html)
 - [Play Championship 1.0](http://localhost:8000/milestones/championship/)
@@ -51,14 +85,25 @@ hostname and port to see your previous times.
 
 ## First Drive
 
-Choose **Race > Grand Prix**, pick a car and select **Adventure Cup**.
+Choose **Race > Adventure**, pick a car, then choose **Midnight Toyworks**.
+The Last Detour connects five three-lap races. Each finish earns one star
+and each bonus objective earns a second. The chapter menu remembers your
+next stop and your best stars. Starting from a later chapter plays from
+there to the end, with fresh points. Every chapter is selectable.
+
+In **Free Practice**, pick Midnight Toyworks and press **1** to line up
+for the arcade entrance. The gold lights lead to the secret passage.
+For the five worlds without story objectives, select **Grand Prix > Unleashed Cup**.
+
+For Overdrive's original six courses, choose **Grand Prix > Adventure Cup**.
 Start at Hollowkeep Castle. Look for gold studs at the forks. Drive at
 the gold diamond on the bookcase: the shelves slide apart as you approach.
 For a preview, wait on circuit select to see each passage in turn.
 
 In **Free Practice** at Hollowkeep, jump directly to **1** False Bookcase,
 **2** Bell Shaft, **3** Crypt Run or **4** Breakaway (the broken bridge).
-On the other five Adventure tracks, 1 and 2 start the passages, 3 the
+In The Awakening the keys are Black Mirror, Organ Loft, Royal Crypt and Breakaway.
+On the remaining Adventure tracks, 1 and 2 start the passages, 3 the
 bridge and 4 a featured section. You can also pick these from pause.
 Collect the gold crests in the passages and finish a normal race, cup round
 or time trial to record them in Career. Practice does not save crests.
@@ -87,7 +132,8 @@ through each gravity tunnel. Keep steering relative to the kart.
 
 ## Modes
 
-- **Grand Prix** — choose Adventure Cup, Skybreak Cup, World Tour, Sun, Summit, Crown or Custom Cup.
+- **Adventure**: The Last Detour. Best chapter ratings persist independently of cup points.
+- **Grand Prix** — choose Unleashed Cup, Adventure Cup, Skybreak Cup, World Tour, Sun, Summit, Crown or Custom Cup.
   Select circuits in race order; select one again to remove it.
   Your custom order is saved. Points are 15/12/10/8/6/4/2/1. Ties go to the
   driver with more wins, then the better result in the latest race.
@@ -118,9 +164,16 @@ Options also cover split layout, graphics quality, music/SFX volume, difficulty,
 lap count (1/3/5), reduced motion, lighting (auto/day/dusk/night/cycle) and
 weather (auto/dynamic/clear/rain/snow). Dynamic weather changes every 22
 seconds. Rain reduces grip outside tunnels except in trials. Ice is track-specific. A standard
-gamepad works out of the box (stick/dpad steer, A gas/select, B brake,
+gamepad uses these bindings (stick/dpad steer, A gas/select, B brake/back,
 X item, Y rear view, LB drift, RB jump or spin, Start pause, analogue RT/LT for gas/brake, L3 recover,
-R3 camera). Press a key or click once for browser audio.
+R3 camera). Either controller can navigate menus. X opens customisation
+in the garage and highlights on results. Y opens the full replay and RB
+the finish replay. In split screen the second pad drives player two.
+Press a key or click once if the browser blocks controller-only audio.
+
+**Announcer** uses one on-device American English voice when available,
+otherwise captions. Select Captions or Off in Options. The Shortcut is an
+independent route guide; disable that switch to remove its tips too.
 
 For a launch boost, start accelerating in the final 0.6 seconds before green.
 Tuck in behind a fast rival on a straight to build draft and pull out to pass.
@@ -197,7 +250,20 @@ High favours clarity up to 1920 x 1080. Low uses a smaller buffer and omits
 dynamic shadows and updates the live mirror every other frame. Reduced
 Motion limits camera movement, effects and idle animation.
 
+Compact renders at half linear resolution (640 x 360 on a 720p display),
+reduces the draw distance and disables dynamic shadows and the default
+live mirror. Y still toggles the rear camera. For a Raspberry Pi trial,
+start here with one player and fewer AI cars. Check the frame rate with
+the backtick key on the actual hardware before relying on it for a gift.
+The Mac performance measurements are not a Pi benchmark.
+
 ## Circuits
+
+- **Midnight Toyworks:** Fast blue and slow red belts, mechanical arms, a giant arcade and a final-lap fan shaft.
+- **Hollowkeep: The Awakening:** Moving portraits, folding stairs and three hidden passages including the Royal Crypt.
+- **Atlantis Rising:** Dive below the coast, follow currents and watch the city rise on lap three.
+- **Runaway Express:** Pass a mountain train, race through the dining car and jump the carriage gap after lap one.
+- **The Impossible Highway:** Ride a wall, go upside down and launch into a final downhill dive.
 
 - **Hollowkeep Castle:** Torchlit battlements, a clock tower and three secret routes.
 - **Volcano Valley:** Lava, rolling rocks, a mine and the Caldera Leap.
@@ -224,12 +290,11 @@ Motion limits camera movement, effects and idle animation.
 
 ## Development
 
-To rebuild the standalone edition after changing the source, put esbuild
-on PATH (or set ESBUILD to its executable path) and run
-`node tools/standalone.mjs`. The local server loads the source directly.
+After changing source, run `npm run build` and restart the Node service.
+Only the Python server loads source modules directly.
 The independent 1.0 milestone lives in `milestones/championship/`.
 
 See [ROADMAP.md](ROADMAP.md) for milestones and [TEST_CHECKLIST.md](TEST_CHECKLIST.md)
-for checks. Run `node --experimental-default-type=module --test tests/*.test.mjs`
+for checks. Run `npm test` after installing dependencies
 with a recent Node.js. Three.js r187 is bundled under [its MIT licence](vendor/three/LICENSE).
 Cars, scenery, textures, sound effects and music are generated locally.

@@ -24,6 +24,8 @@ export class AIController {
     this.lastChaser = null;
     this.rival = null;
     this.rivalUntil = 0;
+    this.duel=null;
+    this.retaliations=0;
     this.offsetPhase = seed * 2.1;
     this.stuckT = 0;
     this.reverseT = 0;
@@ -72,10 +74,11 @@ export class AIController {
     }
 
     // maybe commit to a shortcut (high difficulty only)
-    if (!this.scPath && this.scCooldown <= 0 && (race?.allowShortcuts || (this.skill>=.91 && this.style==='stunt' && t.skyway)) && t.shortcuts) {
+    const chasing=this.duel && !this.duel.finished && this.duel.totalProgress>k.totalProgress;
+    if (!this.scPath && this.scCooldown <= 0 && (race?.allowShortcuts || (this.skill>=.91 && (this.style==='stunt'||chasing) && t.skyway)) && t.shortcuts) {
       for (const sc of t.shortcuts) {
         const d = (sc.entry - k.sampleIdx + N_SAMPLES) % N_SAMPLES;
-        if (d > 12 && d < 20 && Math.random() < (this.style==='guard'?.005:.012+this.attack*.032)) {
+        if (d > 12 && d < 20 && Math.random() < (this.style==='guard'?.005:.012+this.attack*.032+(chasing?.022:0))) {
           this.scPath = { pts: sc.points, exit: sc.exit, i: 1, until: time + (t.skyway?17:9) };
           this.drifting = false;
           break;
@@ -136,6 +139,11 @@ export class AIController {
         }
         // Remember the driver who just got past, even after they leave the tow.
         if(rival===this.lastChaser && gap>=0 && time>2){
+          if(rival===this.duel){
+            this.retaliations++;
+            this.itemDelay=Math.min(this.itemDelay,.22);
+            this.reactionUntil=time+2;
+          }
           this.rival=rival;
           this.rivalUntil=time+(this.style==='hunter'?14:7);
         }
@@ -146,7 +154,7 @@ export class AIController {
       if(time<this.passUntil){
         pass=this.passLane;
       }else if(leader){
-        const attack=this.attack+(this.rival===leader ? .22 : 0);
+        const attack=this.attack+(this.rival===leader ? .22 : 0)+(this.duel===leader?.15:0);
         const closing=Math.max(0,k.speed-leader.speed);
         const commit=36+attack*26+Math.min(35,closing*.55)+k.draft*31;
         if(front<commit){
@@ -160,6 +168,11 @@ export class AIController {
         }
       }else if(chaser && back < -38 && chaser.speed>k.speed && this.skill>=.93 && Math.abs(bend)>.08){
         pass=Math.sign(bend)*(this.style==='guard'?33:12+this.defense*19);
+      }
+      if(!pass && t.unleashed && this.style!=='guard'){
+        const zone=t.zones.find(z=>z.stage<=t.stage&&idx>=z.a&&idx<z.b);
+        if(zone?.type==='belt')pass=t.mirror?-29:29;
+        if(zone?.type==='current')pass=-this.lineOffset;
       }
       for(const obstacle of race?.obstacles||[]){
         if(obstacle.stage>t.stage)continue;
@@ -206,7 +219,7 @@ export class AIController {
       this.driftT += dt;
       drift = true;
       // hold the slide while still steering into it; bail on straights/slow
-      if (this.driftT > 1.3 || speed < 90 || k.spinT > 0 || k.drift?.level ||
+      if (this.driftT > (this.style==='apex'?1.7:1.3) || speed < 90 || k.spinT > 0 || k.drift?.level>=(this.style==='apex'?2:1) ||
           (k.drift && k.drift.dir*steer < -.85) ||
           (this.driftT > 0.5 && Math.abs(steer) < 0.22 && turnAmt < 0.18)) {
         this.drifting = false;

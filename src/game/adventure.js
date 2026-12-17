@@ -1,3 +1,4 @@
+import {WORLDS} from './worlds.js';
 import {clamp} from '../engine/math.js';
 
 // Control points run in racing order. The fork indices, room spans and
@@ -39,6 +40,7 @@ export const ADVENTURE=[
     forks:[[3,6,'ORBITAL CHUTE'],[14,18,'PHOTON SLING']],
     rooms:[[6.4,7.59,'MAGNET CORE'],[15.1,17.45,'REACTOR']],
     climbs:[[6.18,7.87,296],[11.7,13.8,202],[14.08,17.86,372],[18.12,21.67,257]],cross:7.96},
+  ...WORLDS,
 ].map(t=>({...t,adventure:true,skyway:true,weather:'CLEAR',color:'#'+t.trim.toString(16).padStart(6,'0')}));
 
 export const adventureLayouts=Object.fromEntries(ADVENTURE.map(t=>[t.id,t.roads.map(([x,y])=>({x,y}))]));

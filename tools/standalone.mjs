@@ -9,4 +9,4 @@ const html=read('index.html')
   .replace(/<link rel="stylesheet".*?>/,()=>'<style>'+read('styles.css')+'</style>')
   .replace(/    if\(location.protocol[\s\S]*?<\/script>/,()=>'</script>\n<script>'+bundle+'</script>');
 if(!html.includes(bundle) || html.includes('location.replace('))throw Error('Unexpected loader');
-writeFileSync('Play Overdrive.html',html+'\n<!-- Three.js\n'+read('vendor/three/LICENSE')+'-->\n');
+writeFileSync('Play Worlds Unleashed.html',html+'\n<!-- Three.js\n'+read('vendor/three/LICENSE')+'-->\n');

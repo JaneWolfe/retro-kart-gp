@@ -239,7 +239,7 @@ function curvatureAt(samples, i, span = 12) {
   return a.dx * b.dy - a.dy * b.dx;
 }
 
-export function buildTrack(id = 'sunset', mirror = false) {
+export function buildTrack(id = 'sunset', mirror = false, canvas = () => document.createElement('canvas')) {
   if(skyLayouts[id])return buildSkyway(TRACKS.find(t=>t.id===id),mirror,buildSamples(id,mirror),SURF);
   const neon = id === 'neon', snow = id === 'powder';
   const rng = mulberry32(20260610);
@@ -361,7 +361,7 @@ export function buildTrack(id = 'sunset', mirror = false) {
   // ---- surface map (half resolution) --------------------------------------
   const SURF_SIZE = WORLD / 2;
   const SURF_SHIFT = Math.log2(SURF_SIZE);
-  const sc = document.createElement('canvas');
+  const sc = canvas();
   sc.width = sc.height = SURF_SIZE;
   const sg = sc.getContext('2d');
   sg.fillStyle = 'rgb(0,0,0)';
@@ -715,7 +715,7 @@ export function buildTrack(id = 'sunset', mirror = false) {
   }
 
   // ---- minimap -------------------------------------------------------------
-  const minimap = document.createElement('canvas');
+  const minimap = canvas();
   minimap.width = minimap.height = 64;
   {
     let minX = 1e9, minY = 1e9, maxX = -1e9, maxY = -1e9;

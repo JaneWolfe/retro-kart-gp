@@ -60,6 +60,7 @@ export function updateStage(r){
   if(!t.skyway || r.mode==='tt')return;
   const lap=Math.min(3,Math.max(1,...r.karts.map(k=>k.lap)));
   if(lap<=t.stage || r.karts.some(k=>k.sampleIdx>=t.crossing-25 && k.sampleIdx<t.crossing+48))return;
+  if(t.carriage && r.karts.some(k=>k.sampleIdx>=t.carriage.from-25 && k.sampleIdx<t.carriage.to+9))return;
   t.stage=lap;
   t.changedAt=r.time;
   for(const v of r.views)r.showMessage(v,t.chapters?.[lap-1] || (lap===2?'BRIDGE DOWN':'DOUBLE BREAK'),'#ffd74a',2);

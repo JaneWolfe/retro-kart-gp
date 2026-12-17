@@ -16,5 +16,5 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
 @media(max-width:850px),(max-height:500px){
   #archive:not([hidden]){bottom:4px;right:8px;left:8px;justify-content:center}
   #archive a{font-size:10px;padding:4px}
-  #archive a:not(#champion):not(#skybreak){display:none}
+  #archive a:not(#overdrive):not(#champion):not(#skybreak){display:none}
 }

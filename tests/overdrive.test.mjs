@@ -61,7 +61,7 @@ test('all twelve powers activate, pulse respects shields and warp cannot cross t
 import {ADVENTURE} from '../src/game/adventure.js';
 import {Challenge} from '../src/game/challenge.js';
 
-test('104 secret routes and 48 broken bridges are driveable, with one reward per completed fork',()=>{
+test('All secret routes and broken bridges are driveable, with one reward per completed fork',()=>{
   for(const {id} of ADVENTURE)for(const mirror of [false,true])for(const engine in ENGINE_SCALE){
     const r=scene(id,mirror,engine),t=r.track;
     for(const [i,sc] of [...t.shortcuts,null].entries()){

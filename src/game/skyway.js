@@ -34,7 +34,7 @@ export function twist(track,x,y,height){
     const p=clamp((d-110)/(tube.length-220),0,1);
     const phase=p<.46?p/.46:p>.54?(p-.54)/.46+1:1;
     const u=phase<1?phase:phase-1;
-    const angle=tube.spin*Math.PI*((phase>=1?1:0)+u*u*(3-2*u));
+    const angle=tube.wall?tube.spin*Math.PI*.5*Math.sin(Math.min(1,p*4,(1-p)*4)*Math.PI/2)**2:tube.spin*Math.PI*((phase>=1?1:0)+u*u*(3-2*u));
     const sn=Math.sin(angle),cs=Math.cos(angle),side=(y-tube.y)*tube.dir;
     return {x,y:78+(height-78)*cs+side*sn,z:tube.y+tube.dir*(side*cs-(height-78)*sn),
       angle,upY:cs,upZ:-tube.dir*sn};
@@ -49,6 +49,10 @@ export function platformOffset(deck,time){
 export function hazardPose(o,time){
   const side=o.train?(time*235)%1880-940:(o.lane||0)+o.span*Math.sin(time*o.rate+o.phase);
   return {x:o.p.x-o.p.dy*side,y:o.p.y+o.p.dx*side,side};
+}
+
+export function portraitLane(index,time,stage){
+  return (index%2?-1:1)*(stage<2?95:76+19*Math.cos(time*1.5+index));
 }
 
 const along=(p,d)=>({x:p.x-d*p.dy,y:p.y+d*p.dx});
@@ -73,8 +77,9 @@ export function buildSkyway(meta,mirror,layout,SURF){
     tunnels.push({a,b,x:start.x,y:start.y,length:Math.abs(end.x-start.x),
       dir:Math.sign(end.x-start.x),spin:mirror?-spin:spin});
   };
-  if(adv?id==='flux':!gold)tube(42,anchor(3)-3,1);
-  if(gold||hard||id==='flux')tube(anchor(9)+4,anchor(11)-3,-1);
+  if(id==='rift'||(adv?id==='flux':!gold))tube(42,anchor(3)-3,1);
+  if(id==='rift')tunnels[0].wall=true;
+  if(gold||hard||id==='flux'||id==='rift')tube(anchor(9)+4,anchor(11)-3,-1);
   const inside=i=>tunnels.some(t=>i>=t.a && i<=t.b);
   // Flatten the approaches before rolling the ribbon around the tube axis.
   for(const t of tunnels){
@@ -112,8 +117,8 @@ export function buildSkyway(meta,mirror,layout,SURF){
   }
   Object.assign(path.at(-1),{dx:b.dx,dy:b.dy});
   const shortcuts=adv?meta.forks.map(([a,b,name],i)=>{
-    const sky=i>0 && id!=='dread' && id!=='abyss';
-    return secretRoute(samples,anchor(a),anchor(b),name,sky,sky?0:id==='dread'&&i===1?108:-86);
+    const sky=i>0 && !['haunt','tide'].includes(id) && id!=='dread' && id!=='abyss';
+    return secretRoute(samples,anchor(a),anchor(b),name,sky,sky?0:(id==='dread'||id==='haunt')&&i===1?108:-86);
   }):[{entry,exit,points:path,distances,paved:true,sky:true}];
   const cut=shortcuts.at(-1);
   const route={points:samples},decks=[];
@@ -143,7 +148,7 @@ export function buildSkyway(meta,mirror,layout,SURF){
   pad(route,anchor(13)+12,72);
   pad(route,anchor(17)+14,80);
   pad(route,n-55,66);
-  for(const i of adv?[anchor(id==='flux'?3.7:1.55),anchor(4.62),anchor(6.75),anchor(13.12),anchor(16.14),anchor(20.37)]:
+  for(const i of adv?[anchor(id==='flux'||id==='rift'?3.7:1.55),anchor(4.62),anchor(6.75),anchor(13.12),anchor(16.14),anchor(20.37)]:
       [anchor(4)+20,anchor(7)+19,anchor(12)+21,anchor(15)-15,anchor(19)+18])pad(route,i,126,0,true);
   for(const sc of shortcuts){
     pad(sc,22,86);
@@ -152,15 +157,48 @@ export function buildSkyway(meta,mirror,layout,SURF){
     pad(sc,119,84);
   }
   const rescue=[];
+  const zones=[],props=[],portraits=[];
+  let carriage=null;
+  if(meta.unleashed){
+    const zone=(from,to,type,stage=1)=>{
+      zones.push({a:anchor(from),b:anchor(to),type,stage});
+    };
+    const kicker=(f,stage)=>{
+      pad(route,anchor(f),138,0,true);
+      launchers.at(-1).stage=stage;
+    };
+    if(id==='toy'){
+      zone(3.62,5.66,'belt');zone(11.56,13.22,'belt',2);zone(18.88,21.21,'fan',3);
+    }else if(id==='haunt'){
+      kicker(6.42,2);kicker(19.67,3);
+      zone(11.58,13.51,'walls',2);
+      const gallery=rooms[2];
+      for(let i=gallery.a+4;i<gallery.b;i+=9)portraits.push(i);
+    }else if(id==='tide'){
+      zone(1.04,2.1,'current');zone(6.38,8.37,'current',2);zone(15.05,17.44,'current',2);
+    }else if(id==='rail'){
+      zone(.34,2.82,'train');zone(9.58,12.91,'train');kicker(11.52,2);kicker(7.85,3);
+      const start=anchor(11.52)+4;
+      carriage=deck(route,start,start+8,76);
+      carriage.breakAt=2;
+    }else{
+      zone(15.24,17.54,'warp');kicker(20.07,3);
+    }
+    for(const [i,f] of [.82,2.7,4.85,6.25,11.95,13.5,15.76,17.51,19.88,20.94].entries()){
+      const idx=anchor(f),p=samples[idx];
+      if(inside(idx))continue;
+      props.push({...along(p,(i%2?47:-47)*(mirror?-1:1)),idx,p});
+    }
+  }
   for(const j of [0,2]){
     pad(route,crossing+13*j-3,144,0,true);
     rescue.push(launchers.pop());
   }
-  const rings=launchers.filter(tile=>tile.road===route).map((tile,i)=>{
+  const rings=launchers.filter(tile=>tile.road===route&&!tile.stage).map((tile,i)=>{
     const idx=tile.i+6,p=samples[idx];
     return {idx,...p,...along(p,[0,-16,12,-10,16,0][i]*(mirror?-1:1))};
   });
-  const hazards=(adv?[2.41,3.92,5.4,7.37,9.95,11.66,12.34,15.1,17.12,18.69,19.6,21.17].map(anchor).filter(i=>!inside(i) && (i<crossing-18||i>crossing+44)):[anchor(3)+34,anchor(4)-14,anchor(6)+10,anchor(7)-13,anchor(8)+9,
+  const hazards=(adv?(meta.special??[2.41,3.92,5.4,7.37,9.95,11.66,12.34,15.1,17.12,18.69,19.6,21.17]).map(anchor).filter(i=>!inside(i) && (i<crossing-18||i>crossing+44)):[anchor(3)+34,anchor(4)-14,anchor(6)+10,anchor(7)-13,anchor(8)+9,
     anchor(12)-8,anchor(15)+8,anchor(17)-6,anchor(19)-15,n-69]).map((idx,i)=>({
       idx,p:samples[idx],kind:i%3,span:i%3===1?39:49,phase:i*1.3,rate:(gold?1.75:hard?2.1:1.45)+i%3*.23
     }));
@@ -178,7 +216,7 @@ export function buildSkyway(meta,mirror,layout,SURF){
   if(id==='metro')hazards.push({idx:anchor(10),p:samples[anchor(10)],train:true,offset:0});
   const itemBoxes=[anchor(3)+2,anchor(6)+34,anchor(11)+17,anchor(14)-23,anchor(18)+20,n-46]
     .flatMap(i=>[-37,0,37].map(d=>({...along(samples[i],d),sampleIdx:i,respawn:0})));
-  const open=i=>i>=crossing-6 && i<crossing+45 || shortcuts.some(sc=>i>=sc.entry-7 && i<sc.entry+36 ||
+  const open=i=>carriage&&i>=carriage.from-6&&i<carriage.to+3 || i>=crossing-6 && i<crossing+45 || shortcuts.some(sc=>i>=sc.entry-7 && i<sc.entry+36 ||
     i>=sc.exit-34 && i<sc.exit+(adv?4:9)) || !adv && i>anchor(15) && i<anchor(15)+22;
   // Spatial index covers both branches so departure, projection of lap
   // progress and rejoining all use the same continuous segment distances.
@@ -237,16 +275,23 @@ export function buildSkyway(meta,mirror,layout,SURF){
   }
   const covers=(tile,x,y)=>Math.abs((x-tile.x)*tile.dx+(y-tile.y)*tile.dy)<tile.len/2 &&
     Math.abs((y-tile.y)*tile.dx-(x-tile.x)*tile.dy)<tile.w/2;
-  function fallen(d){return state.stage>1 && (d===decks[0] || (state.stage===3 && d===decks[2]))}
+  function fallen(d){return state.stage>=d.breakAt || state.stage>1 && (d===decks[0] || (state.stage===3 && d===decks[2]))}
   function surfaceAt(x,y,hint){
-    const {fenced,lateral,width}=locate(x,y,hint);
+    const {fenced,lateral,width,index}=locate(x,y,hint);
     if(fenced && Math.abs(lateral)>width)return SURF.WALL;
-    if(launchers.some(t=>covers(t,x,y)) || rescue.some((p,i)=>state.stage>i+1 && covers(p,x,y)))return SURF.JUMP;
+    if(portraits.length && state.stage>=2){
+      for(const j of portraits){
+        if(Math.abs(j-index)>1)continue;
+        const lane=portraitLane(j,time,state.stage);
+        if(lateral*Math.sign(lane)>Math.abs(lane)-12)return SURF.WALL;
+      }
+    }
+    if(launchers.some(t=>(!t.stage||state.stage>=t.stage)&&covers(t,x,y)) || rescue.some((p,i)=>state.stage>i+1 && covers(p,x,y)))return SURF.JUMP;
     if(boosts.some(t=>(!t.stage||state.stage>=t.stage)&&covers(t,x,y)))return SURF.BOOST;
     return SURF.ROAD;
   }
   return state={stage:1,trainOffset,rescue,fallen,...meta,...layout,mirror,tunnels,inside,anchor,route,cut,open,locate,surfaceAt,elevationAt,
-    decks,launchers,boosts,rings,hazards,shortcuts,rooms,crossing,itemBoxes,decor:[],puddles:[],solids:[],
+    carriage,portraits,zones,props,decks,launchers,boosts,rings,hazards,shortcuts,rooms,crossing,itemBoxes,decor:[],puddles:[],solids:[],
     bridge:[anchor(1),anchor(2)],underDeck:()=>false,cameraClearance:(x,y,dx,dy,arm)=>arm,
     minimap:{mapX:x=>32+(x-SKY_SIZE/2)*.0105,mapY:y=>32+(y-SKY_SIZE/2)*.0105},
     carry(d,previous){

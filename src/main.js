@@ -6,13 +6,14 @@ import { input } from './engine/input.js';
 import { audio } from './engine/audio.js';
 import { buildTrack } from './game/track.js';
 import { RACERS, TRACKS } from './game/data.js';
-import { MenuScene, ResultsScene, CupScene } from './game/scenes.js';
+import { MenuScene, ResultsScene, CupScene, SelectScene } from './game/scenes.js';
+import { OnlineRoom, readInvite } from './game/online.js';
 import { Career, Championship } from './game/career.js';
 import { RaceScene } from './game/race.js';
 import { GhostBook } from './game/ghost.js';
 
 import {readSave,writeSave} from './engine/storage.js';
-const PREFS_KEY = 'overdrive-1-prefs';
+const PREFS_KEY = 'worlds-3-prefs';
 const validPrefs=p=>p && [50,100,150,200].includes(p.engine) && [1,3,5].includes(p.laps)
   && (p.rivals===undefined || Number.isInteger(p.rivals) && p.rivals>=0 && p.rivals<=7)
   && (p.kit===undefined || p.kit && typeof p.kit==='object' && !Array.isArray(p.kit)
@@ -23,11 +24,12 @@ const validPrefs=p=>p && [50,100,150,200].includes(p.engine) && [1,3,5].includes
   && [p.musicVol,p.sfxVol].every(v=>Number.isFinite(v) && v>=0 && v<=1);
 
 const game = {
+  online:document.body.dataset.online==='1',
   display: {mode:'wide',toggleFullscreen(){document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen?.()}},
   prefs: {
     displayMode: 'wide', quality:'AUTO', musicVol: 0.7, sfxVol: 0.8, muted: false,
     difficulty: 'NORMAL', engine:100, mirror:false, customCup:[], rivals:7, laps: 3, reducedMotion: false,
-    sky: 'AUTO', weather: 'AUTO', paint: {}, kit:{}, liveMirror:true,
+    sky: 'AUTO', weather: 'AUTO', paint: {}, kit:{}, liveMirror:true,announcer:'US',navigator:true,
   },
   scene: null,
   debug: false,
@@ -62,7 +64,7 @@ const game = {
   },
 
   startDemo() {
-    const idx = this.demoIndex++ + TRACKS.findIndex(t=>t.adventure);
+    const idx = this.demoIndex++ + TRACKS.findIndex(t=>t.unleashed);
     this.loadTrack(TRACKS[idx % TRACKS.length].id);
     this.startRace(RACERS[idx % RACERS.length].id, 'demo');
   },
@@ -83,6 +85,13 @@ const game = {
   },
 
   startRace(racerId, mode = 'gp', secondId) {
+    if(mode==='online'){
+      const room=new OnlineRoom(this,racerId,this.invite);
+      this.invite=null;
+      this.setScene(room);
+      room.connect();
+      return;
+    }
     this.setScene(new RaceScene(this, { racerId, mode, secondId }));
   },
 
@@ -180,7 +189,7 @@ async function init() {
     }
   };
 
-  game.loadTrack('dread');
+  game.loadTrack('toy');
   // Only handle deliberate copy/paste gestures on Time Trial menus.
   document.addEventListener('copy', e => game.scene?.copyGhost?.(e));
   document.addEventListener('paste', e => game.scene?.pasteGhost?.(e));
@@ -195,7 +204,9 @@ async function init() {
 
   window.rk = game; // console access for debugging
 
-  game.setScene(new MenuScene(game));
+  game.invite=game.online && readInvite(location.hash);
+  if(game.invite)history.replaceState(null,'',location.pathname);
+  game.setScene(game.invite?new SelectScene(game,'online',game.invite.host):new MenuScene(game));
   requestAnimationFrame(loop);
 }
 
@@ -211,7 +222,7 @@ function loop(now) {
     catch(error){
       console.error(error);
       if(game.retried){
-        window.showFailure('Unable to render. Retry or open Championship 2.0.');
+        window.showFailure('Unable to render. Retry or open Play Overdrive.html.');
         return;
       }
       game.retried=true;
@@ -233,7 +244,7 @@ function frame(now){
   acc += dt;
   let steps = 0;
   while (acc >= STEP && steps < 5) {
-    input.pollGamepad();
+    input.pollGamepad(game.scene instanceof RaceScene && !game.scene.paused && !game.scene.photo,game.scene.split);
     handleGlobalKeys();
     game.scene.update(STEP);
     if (game.toastT > 0) game.toastT -= STEP;

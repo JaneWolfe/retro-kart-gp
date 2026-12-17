@@ -1,3 +1,53 @@
+# Worlds Unleashed Online 3.1
+
+- [x] Server simulation builds two-player grids on all 25 courses. Tests for
+      valid controls, stale inputs, room capacity, origins, invitations, finish
+      timing and the second driver's 30-second window.
+- [x] Two local Chrome profiles, real sockets: keyboard lobby, copied invite,
+      driver selection, Ready, countdown, independent driving at 1280x800 and
+      390x844, disconnect notification. A separate automated 150cc Gravity Falls
+      duel returned identical results to both browsers and restarted by mutual
+      rematch. No local career changes.
+- [ ] After hosting, try a private invite on two separate networks, check
+      latency, verify the live HTTPS address and test wake-up after idle.
+
+# Worlds Unleashed 3.0: local release checks (17 December 2026)
+
+## BR checkpoint before BS
+
+- [x] Fixed the Marble Run rejoin and Organ Loft crossing. The route and
+      championship suites passed (13 tests). Adventure coverage now spans
+      24 passages x 2 orientations x 4 classes, plus 88 bridge runs.
+- [x] Chrome on Apple M4, 1280x800 Auto and 390x844 Low. Inspected 15
+      desktop and five portrait scenes, verified changing WebGL pixels on
+      every new course. Short samples (23 frame intervals after warmup)
+      rounded to 60 fps per circuit in both viewports.
+- [x] Fixed a crate obscuring the chase camera, surface fish above water
+      and dark title lighting. Rechecked Atlantis, Express and Highway
+      before beginning the later phases.
+
+## BV release
+
+- [x] 66 tests: node --test tests/*.test.mjs. Includes dual pad simulation,
+      local-only voice selection, saves, moving gallery, roof gap, ramps,
+      crate snapshots and wall/loop orientation. Corrected a missing camera
+      height default caught by the reduced-motion regression.
+- [x] Chrome extended playtest, repeated after train and gallery changes:
+      150 standard finishes (GP, trials, split), 100 mirrored and 25 World
+      Tour rounds. Geometry, score, replay seek and podium checks passed.
+- [x] 100 challenge results (four modes x 25 tracks) and rematches.
+      Five story rounds, ratings persisted on reload. Independently ran
+      all five chapters in the standalone build, 15 laps and podium.
+- [x] Direct index.html redirect, keyboard menu, grid launch, narrow chapter
+      selection and archive navigation to the unchanged Play Overdrive.html.
+      Repeat screenshot and pixel checks at both viewport sizes.
+- [x] Compact, 1280x720 desktop browser, 640x360 3D buffer, split screen:
+      two simulated standard pads, independent acceleration and P2 rear
+      camera. Final samples 59-60 fps, p95 16.7-16.8 ms over 60 intervals.
+- [ ] Physical pads, mobile devices and Raspberry Pi not tested. Check
+      sustained performance, audio unlock, available US voice, steering,
+      camera comfort, reconnects and two-player usability on target hardware.
+
 # Overdrive: BL release checks
 
 - [x] 57 Node tests. Among them: 104 Adventure passage runs (13 routes,

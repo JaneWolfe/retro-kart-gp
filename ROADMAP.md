@@ -1,4 +1,20 @@
-# Skybreak GP: Overdrive
+# Skybreak GP 3.0: Worlds Unleashed
+
+Local, unlocked playtest. Launch Play Worlds Unleashed.html. Play Overdrive.html
+is the separate 2.0 standalone. No hosting or external services required.
+
+| Phase | Implemented |
+| --- | --- |
+| BM | Speed streaks, chase pullback, suspension landing response and extended drift reward. |
+| BN | Moving arms, passing train, overhead traffic, cheering stands and breakable boost crates. |
+| BO | Five circuits, three lap states per circuit, including folding ramps and a carriage gap. |
+| BP | Eleven more secret routes, including a pixel arcade, crypt and hidden organ loft. |
+| BQ | Retractable wings, underwater propulsion and magnetic wall ride and inversion. |
+| BR | New road surfaces, scenery, underwater fog and lighting. Checkpoint documented in TEST_CHECKLIST.md. |
+| BS | Named rival, pursuit and counterattack behaviour, course-aware lines and closest points rival. |
+| BT | Five adaptive scores, ambience, local US announcer, captions and optional route-guide quips. |
+| BU | The Last Detour: five selectable chapters, bonus goals, flybys, progress and podium. |
+| BV | Two standard pads, controller menus and Compact graphics. Physical Pi and pad tests pending. |
 
 ## BC to BL: Overdrive
 

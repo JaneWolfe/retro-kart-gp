@@ -51,7 +51,8 @@ class Input {
     this.down = new Set();
     this.pressed = new Set();
     this.gpDown = new Set();      // actions currently held on the gamepad
-    this.stick = this.gas = this.stop = 0;
+    this.axes=[{},{}];
+    this.repeat=new Map();
     this.gamepadConnected = false;
     this.anyPressed = false;
     this.onFirstInteraction = null; // used to unlock audio
@@ -94,11 +95,12 @@ class Input {
 
   drive(second = false) {
     const prefix = second ? 'p2' : '';
-    const key = action => this.down.has(prefix + action) || (!second && this.gpDown.has('pad' + action));
+    const key = action => this.down.has(prefix + action) || this.gpDown.has(prefix+'pad'+action);
+    const {gas=0,stop=0,stick=0}=this.axes[Number(second)];
     return {
-      throttle: this.isDown(prefix + 'up') || (!second && this.isDown('accel')) ? 1 : second ? 0 : this.gas,
-      brake: this.isDown(prefix + 'down') || (!second && this.isDown('brake')) ? 1 : second ? 0 : this.stop,
-      steer: Number(key('right')) - Number(key('left')) || (second ? 0 : this.stick),
+      throttle: this.isDown(prefix + 'up') || this.isDown(prefix+'accel') ? 1 : gas,
+      brake: this.isDown(prefix + 'down') || this.isDown(prefix+'brake') ? 1 : stop,
+      steer: Number(key('right')) - Number(key('left')) || stick,
       drift: this.isDown(prefix + 'drift'),
       driftPressed: this.justPressed(prefix + 'drift'),
       glide: this.isDown(prefix+'jump') || this.isDown(second?'ghost':'replay'),
@@ -109,38 +111,50 @@ class Input {
   }
 
   // Call once per update step, before scenes read input
-  pollGamepad() {
+  pollGamepad(driving=true,split=false) {
     const pads = navigator.getGamepads ? navigator.getGamepads() : [];
-    let gp = null;
-    for (const p of pads) { if (p && p.connected) { gp = p; break; } }
-    this.gamepadConnected = !!gp;
+    const active=Array.from(pads).filter(p=>p?.connected);
+    this.gamepadConnected=!!active.length;
     const next = new Set();
-    this.stick = this.gas = this.stop = 0;
-    if (gp) {
+    for(let i=0;i<2;i++){
+      const axes=this.axes[i];
+      axes.stick=axes.gas=axes.stop=0;
+      const gp=active[i];
+      if(!gp || (i&&driving&&!split))continue;
+      const prefix=i&&driving?'p2':'';
+      const add=key=>next.add(prefix+key);
       const b = (i) => !!gp.buttons[i]?.pressed;
       const ax = gp.axes[0] || 0;
-      this.stick = Math.sign(ax) * Math.pow(Math.max(0, (Math.abs(ax) - 0.12) / 0.88), 1.35);
-      if (b(14)) next.add('padleft');
-      if (b(15)) next.add('padright');
-      if (ax < -GP_DEADZONE || b(14)) next.add('left');
-      if (ax > GP_DEADZONE || b(15)) next.add('right');
-      if (b(12)) next.add('up');
-      if (b(13)) next.add('down');
-      if (b(0)) { next.add('start'); next.add('accel'); }
-      if (b(1)) next.add('brake'); // brake only — 'back' would pause mid-race
-      if (b(2)) next.add('item');
-      if (b(3)) next.add('rear');
-      if (b(5)) next.add('jump');
-      if (b(4)) next.add('drift');
-      this.stop = gp.buttons[6]?.value ?? Number(b(6));
-      this.gas = gp.buttons[7]?.value ?? Number(b(7));
-      if (b(10)) next.add('recover');
-      if (b(11)) next.add('camera');
+      axes.stick = Math.sign(ax) * Math.pow(Math.max(0, (Math.abs(ax) - 0.12) / 0.88), 1.35);
+      if (b(14)) add('padleft');
+      if (b(15)) add('padright');
+      if (ax < -GP_DEADZONE || b(14)) add('left');
+      if (ax > GP_DEADZONE || b(15)) add('right');
+      if (b(12)||!driving&&gp.axes[1]<-GP_DEADZONE) add('up');
+      if (b(13)||!driving&&gp.axes[1]>GP_DEADZONE) add('down');
+      if (b(0)) { next.add('start');add('accel'); }
+      if (b(1)) {add('brake');if(!driving)next.add('back')}
+      if (b(2)) {add('item');if(!driving){next.add('tune');next.add('ghost');next.add('photo')}}
+      if (b(3)) add(driving?'rear':'fullReplay');
+      if (b(5)) add(driving?'jump':'replay');
+      if (b(4)) add('drift');
+      axes.stop = gp.buttons[6]?.value ?? Number(b(6));
+      axes.gas = gp.buttons[7]?.value ?? Number(b(7));
+      if (b(10)) add('recover');
+      if (b(11)) add('camera');
       if (b(8)) next.add('back');  // select button backs out of menus
       if (b(9)) next.add('pause');
     }
     for (const a of next) {
       if (!this.gpDown.has(a)) this.pressed.add(a);
+    }
+    for(const a of ['up','down','left','right']){
+      const held=!driving && next.has(a)?(this.repeat.get(a)||0)+1:0;
+      if(held>=24 && held%8===0)this.pressed.add(a);
+      this.repeat.set(a,held);
+    }
+    if(!this._interacted && next.size && this.onFirstInteraction){
+      this._interacted=true;this.onFirstInteraction();
     }
     this.gpDown = next;
   }

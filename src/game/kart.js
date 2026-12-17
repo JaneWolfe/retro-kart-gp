@@ -154,6 +154,10 @@ export class Kart {
     // ---- timers ----
     this.landT = Math.max(0, this.landT - dt);
     if (this.boostT > 0) this.boostT -= dt;
+    const zone=track.unleashed && !this.branch && track.zones.find(o=>o.stage<=track.stage&&this.sampleIdx>=o.a&&this.sampleIdx<=o.b);
+    this.submerged=track.id==='tide' && this.roadHeight+this.z<-42;
+    this.magnetic=track.id==='rift' && track.inside(this.sampleIdx);
+    this.wing=(this.wing||0)+((this.gliding?1:0)-(this.wing||0))*Math.min(1,dt*14);
     if (this.padCooldown > 0) this.padCooldown -= dt;
     if (this.jumpCooldown > 0) this.jumpCooldown -= dt;
     if (this.hopT > 0) {
@@ -203,7 +207,7 @@ export class Kart {
     // ---- surface ----
     this.surface = track.surfaceAt(this.x | 0, this.y | 0, this.sampleIdx);
     // Damped spring in world units. The suspension absorbs landings and kerbs.
-    const bump = this.surface===SURF.CURB ? .85 : this.surface===SURF.GRASS ? 1.3 : 0;
+    const bump = this.surface===SURF.CURB ? .85 : this.surface===SURF.GRASS ? 1.3 : zone?.type==='train'?.42:0;
     const roadInput = this.airborne ? .65 : bump*Math.sin(this.distance*.16)*Math.min(1,Math.abs(this.speed)/100);
     this.heaveV += ((roadInput-this.heave)*435-this.heaveV*(this.landT?25:19))*dt/this.inertia;
     this.heave += this.heaveV*dt;
@@ -213,7 +217,8 @@ export class Kart {
       this.events.push('boost');
     }
     // ramp launch
-    const rescue=track.stage>1 && this.sampleIdx>=track.crossing-6 && this.sampleIdx<track.crossing+28;
+    const rescue=track.stage>1 && (this.sampleIdx>=track.crossing-6 && this.sampleIdx<track.crossing+28 ||
+      track.carriage && Math.abs(this.sampleIdx-track.carriage.from+4)<4);
     if (this.surface === SURF.JUMP && (!this.airborne || (rescue && !this.deckJump)) && (rescue || this.jumpCooldown <= 0) && racing) {
       const sp = Math.hypot(this.vx, this.vy);
       if (sp > BASE_MAX_SPEED * 0.3 || (rescue && sp>1)) {
@@ -222,7 +227,8 @@ export class Kart {
           const floor=rescue?336:track.locate(this.x,this.y,this.sampleIdx).road!==track.route?284:222;
           if(sp<floor){this.vx*=floor/sp;this.vy*=floor/sp}
           this.boostT=Math.max(this.boostT,.9);
-          this.launch(rescue?262:222,.98);
+          const plunge=track.id==='rift' && track.stage===3 && Math.abs(this.sampleIdx-track.anchor(20.07))<3;
+          this.launch(plunge?344:rescue?262:222,.98);
           this.deckJump=rescue;
         }else this.launch(Math.min(240,110+sp*.42),.5);
       }
@@ -241,7 +247,7 @@ export class Kart {
       if (this.speed < 28) this.drift = null;
       else if (!ctl.drift) {
         // release: mini-turbo
-        if (this.drift.level === 2) { this.boostT = Math.max(this.boostT, 0.95); this.events.push('boost'); }
+        if (this.drift.level === 2) { this.boostT = Math.max(this.boostT, this.drift.charge>=2.4?1.36:.95); this.events.push('boost'); }
         else if (this.drift.level === 1) { this.boostT = Math.max(this.boostT, 0.5); this.events.push('boost'); }
         this.drift = null;
       } else {
@@ -293,6 +299,18 @@ export class Kart {
     const contact=this.branch?.points[Math.floor(this.branchU)]||track.samples[this.sampleIdx];
     this.roadHeight=contact.elevation||0;
     const slope = contact.grade || 0;
+    if(racing && !this.airborne && fwd>32 && !ctl.brake){
+      if(this.submerged)fwd+=dt*30*ctl.throttle;
+      if(zone){
+        const side=(this.y-contact.y)*contact.dx-(this.x-contact.x)*contact.dy;
+        const fast=(zone.type==='belt' && side*(track.mirror?-1:1)>0) ||
+          zone.type==='current' && Math.abs(side)<32 || zone.type==='warp' || zone.type==='fan';
+        if(fast)this.boostT=Math.max(this.boostT,.32);
+        if(zone.type==='belt'&&!fast)fwd-=dt*68;
+        if(zone.type==='current' && track.stage>=2)lat+=dt*80*Math.sin(track.clock*2);
+        if(zone.type==='fan' && this.jumpCooldown<=0)this.launch(185,1.45);
+      }
+    }
     const bank = track.samples[this.sampleIdx].bank || 0;
     if (!this.airborne && speedMag > 30) lat -= bank*GRAVITY*dt;
     if (!this.airborne && fwd > 20) fwd -= slope * 240 * dt;
