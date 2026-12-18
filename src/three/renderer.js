@@ -198,7 +198,8 @@ export class Renderer {
     scene.add(this.headlamp,this.headlamp.target);
   }
   resize(){
-    const ratio=Math.min(devicePixelRatio,1920/innerWidth,1080/innerHeight)*this.scale;
+    const ratio=Math.min(devicePixelRatio,this.mobileAuto?1.5:Infinity,
+      (this.mobileAuto?1440:1920)/innerWidth,(this.mobileAuto?1440:1080)/innerHeight)*this.scale;
     const w=Math.floor(innerWidth*ratio),h=Math.floor(innerHeight*ratio);
     if(w!==this.w||h!==this.h){
       this.w=w;this.h=h;this.webgl.setSize(w,h,false);
@@ -221,10 +222,11 @@ export class Renderer {
     if(s instanceof ChapterScene && s.chapters[s.sel].id!==game.track.id)game.loadTrack(s.chapters[s.sel].id);
     if(s.page==='map' && game.cup.next.id!==game.track.id) game.loadTrack(game.cup.next.id);
     this.setup(game);
+    this.mobileAuto=game.touch?.enabled && game.prefs.quality==='AUTO';
     if(game.prefs.quality==='AUTO')this.adapt(dt);
     else this.scale=game.prefs.quality==='HIGH'?1:game.prefs.quality==='COMPACT'?.5:.64;
     const compact=game.prefs.quality==='COMPACT';
-    const low=compact||game.prefs.quality==='LOW'||(game.prefs.quality==='AUTO'&&this.scale<.7);
+    const low=compact||game.prefs.quality==='LOW'||(game.prefs.quality==='AUTO'&&(this.mobileAuto||this.scale<.7));
     this.webgl.shadowMap.enabled=!low;
     this.resize();
     const {scene,sun,dome}=this.env;
@@ -313,7 +315,8 @@ export class Renderer {
         const z=track.elevationAt(k.x,k.y,k.sampleIdx);
         focus=this.cars[view.carIndex??i].root.position;
         view.grade=(k.branch?.points[Math.floor(k.branchU)]||track.samples[k.sampleIdx])?.grade||0;
-        if(view.number && !photo && !rear && !race.flyby && !view.hideMirror && race.mode!=='demo'){
+        view.skipMirror=this.mobileAuto && this.scale<.8;
+        if(view.number && !photo && !rear && !race.flyby && !view.hideMirror && !view.skipMirror && race.mode!=='demo'){
           // Reuse the last mirror frame on alternate low-quality draws.
           view.deferMirror=low && !!view.mirror && !view.deferMirror;
           if(!view.deferMirror){

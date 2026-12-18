@@ -1,3 +1,16 @@
+# Worlds Unleashed Online 3.2
+
+- [x] Chrome touch emulation: 390x844 and 844x390 Online Duel, solo
+      simultaneous steering and drift, jump, reverse input, touch cancel,
+      pause, rear view, rotation to 320x568 and 568x320.
+- [x] Local 1280x800 keyboard host and 844x390 touch guest: moving WebGL
+      pixels, same simulated tilt steering and kart recovery on both,
+      denied sensor permission falls back to stick, leave notification.
+- [x] Temporary Chrome profile: valid manifest and installability checks,
+      PNG icon sizes, offline navigation loads solo mode without an invite.
+- [ ] Physical iPhone and Android: sensor direction, audio, browser bars,
+      long-session thermals, home-screen launch, tilt permission, public duel.
+
 # Worlds Unleashed Online 3.1
 
 - [x] Server simulation builds two-player grids on all 25 courses. Tests for

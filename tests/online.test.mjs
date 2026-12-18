@@ -80,6 +80,22 @@ test('host serves only the game and refuses extra seats, stale invites and forei
   t.after(()=>{for(const socket of clients)socket.terminate();host.close()});
   const page=await (await fetch(base)).text();
   assert.ok(page.includes('data-online="1"')&&!page.includes('href="Play%20Overdrive'));
+  assert.ok(page.includes('href="/manifest.webmanifest"'));
+  const solo=await (await fetch(base+'/solo')).text();
+  assert.ok(solo.includes('<body>')&&!solo.includes('data-online="1"'));
+  const worker=await fetch(base+'/sw.js');
+  assert.match(worker.headers.get('content-type'),/javascript/);
+  assert.match(await worker.text(),/\/\/ [a-f0-9]{64}$/);
+  const manifest=await (await fetch(base+'/manifest.webmanifest')).json();
+  assert.equal(manifest.start_url,'/');
+  assert.equal(manifest.display,'standalone');
+  for(const {src,sizes} of manifest.icons){
+    const icon=await fetch(base+src);
+    assert.equal(icon.headers.get('content-type'),'image/png');
+    const bytes=Buffer.from(await icon.arrayBuffer());
+    assert.equal(bytes.readUInt32BE(16)+'x'+bytes.readUInt32BE(20),sizes);
+  }
+  assert.equal((await fetch(base+'/icon-180.png')).status,200);
   assert.equal((await fetch(base+'/server/index.mjs')).status,404);
   assert.equal((await fetch(base+'/.git/config')).status,404);
   assert.equal((await fetch(base+'/health')).status,200);

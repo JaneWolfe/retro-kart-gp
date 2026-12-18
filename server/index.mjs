@@ -1,10 +1,11 @@
 import {createServer} from 'node:http';
 import {readFileSync} from 'node:fs';
-import {randomBytes} from 'node:crypto';
+import {createHash,randomBytes} from 'node:crypto';
 import {gzipSync} from 'node:zlib';
 import {pathToFileURL} from 'node:url';
 import {WebSocketServer,WebSocket} from 'ws';
 import {Match,settings,validRacer} from './match.mjs';
+import {gameIcon} from './icon.mjs';
 
 const minutes=n=>60000*n;
 const send=(peer,data)=>{
@@ -17,10 +18,22 @@ function reject(peer,message){
 
 export function createHost(){
   // Publish only the bundled game. Keep project files and old launchers private.
-  const page=readFileSync(new URL('../Play Worlds Unleashed.html',import.meta.url),'utf8')
+  const solo=readFileSync(new URL('../Play Worlds Unleashed.html',import.meta.url),'utf8')
     .replace(/<nav id="archive"[^>]*>[\s\S]*?<\/nav>/,'<nav id="archive" hidden></nav>')
-    .replace('<body>','<body data-online="1">');
+    .replace('</head>',`<link rel="manifest" href="/manifest.webmanifest">
+      <link rel="apple-touch-icon" href="/icon-180.png">
+      <link rel="icon" href="/icon-192.png"></head>`);
+  const page=solo.replace('<body>','<body data-online="1">');
   const zipped=gzipSync(page);
+  const soloZip=gzipSync(solo);
+  // Change the worker when the game changes so a new install refreshes offline play.
+  const revision=createHash('sha256').update(solo).digest('hex');
+  const read=name=>readFileSync(new URL(name,import.meta.url),'utf8');
+  const assets=new Map([
+    ['/manifest.webmanifest',['application/manifest+json',read('manifest.webmanifest')]],
+    ['/sw.js',['text/javascript',read('sw.js')+'\n// '+revision]],
+    ...[180,192,512].map(size=>['/icon-'+size+'.png',['image/png',gameIcon(size)]])
+  ]);
   const server=createServer((req,res)=>{
     res.setHeader('Referrer-Policy','no-referrer');
     res.setHeader('X-Content-Type-Options','nosniff');
@@ -29,14 +42,20 @@ export function createHost(){
     const path=req.url.split('?')[0];
     if(path==='/health')return res.end('ok');
     if(path==='/favicon.ico')return res.writeHead(204).end();
-    if(!['/','/index.html'].includes(path)||!['GET','HEAD'].includes(req.method))return res.writeHead(404).end();
+    if(!['GET','HEAD'].includes(req.method))return res.writeHead(405).end();
+    if(assets.has(path)){
+      const [type,data]=assets.get(path);
+      res.setHeader('Content-Type',type);
+      return res.end(data);
+    }
+    if(!['/','/index.html','/solo'].includes(path))return res.writeHead(404).end();
     res.setHeader('Content-Type','text/html; charset=utf-8');
     res.setHeader('Vary','Accept-Encoding');
     if(/\bgzip\b/.test(req.headers['accept-encoding'])){
       res.setHeader('Content-Encoding','gzip');
-      return res.end(zipped);
+      return res.end(path==='/solo'?soloZip:zipped);
     }
-    res.end(page);
+    res.end(path==='/solo'?solo:page);
   });
   const sockets=new WebSocketServer({noServer:true,maxPayload:1024,perMessageDeflate:false});
   const rooms=new Map();

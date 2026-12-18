@@ -3,6 +3,7 @@
 import {Renderer} from './three/renderer.js';
 import {Interface} from './three/interface.js';
 import { input } from './engine/input.js';
+import { TouchDeck } from './engine/touch.js';
 import { audio } from './engine/audio.js';
 import { buildTrack } from './game/track.js';
 import { RACERS, TRACKS } from './game/data.js';
@@ -78,6 +79,7 @@ const game = {
   },
 
   setScene(scene) {
+    this.touch?.clearTouches();
     this.scene?.leave?.();
     this.toastT = 0;
     this.scene = scene;
@@ -157,6 +159,10 @@ function handleGlobalKeys() {
 
 async function init() {
   game.loadPrefs();
+  game.touch=new TouchDeck(game,input);
+  if(game.online && 'serviceWorker' in navigator){
+    navigator.serviceWorker.register('/sw.js').catch(()=>game.toast('OFFLINE PLAY UNAVAILABLE'));
+  }
   game.display.mode=game.prefs.displayMode;
   game.renderer=new Renderer(document.getElementById('world'));
   game.ui=new Interface(game);
@@ -175,6 +181,9 @@ async function init() {
   });
   document.getElementById('stage').textContent='Preparing the circuit...';
   input.init();
+  window.addEventListener('pointerup',()=>{
+    if(audio.ctx?.state==='suspended'||audio.ctx?.state==='interrupted')audio.ctx.resume().catch(()=>{});
+  });
   input.onFirstInteraction = () => {
     audio.unlock();
     if (game.scene instanceof RaceScene) audio.engineStart();
@@ -255,6 +264,7 @@ function frame(now){
   if (steps === 5) acc = 0;
 
   game.renderer.draw(game,dt);
+  game.touch.sync(game.scene instanceof RaceScene ? game.scene : null);
   game.ui.draw();
 }
 

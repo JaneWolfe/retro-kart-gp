@@ -1,8 +1,31 @@
-# Skybreak GP 3.1: Worlds Unleashed Online
+# Skybreak GP 3.2: Worlds Unleashed Online
 
 Hosting branch: `codex/worlds-online`. All 25 circuits, eight racers, eight paints,
 custom parts and ten offline modes are open. The hosted version adds Online Duel.
 WebGL 2 is required. The game includes Three.js and generates its assets locally.
+
+## Phones and tablets
+
+Open [Skybreak GP](https://skybreak-worlds.onrender.com/) in a browser. Check for
+**3.2 ONLINE**. Landscape gives the clearest view, but portrait works too.
+
+- Use the left thumb stick to steer. Acceleration is automatic. Hold Brake
+  to slow down, then reverse; release to drive forward. Hold Drift through
+  a turn. Tap Jump again in the air for a trick or hold to glide. Item fires a pickup.
+- Tap the tilted phone to enable motion steering for the race. Hold the phone
+  level as the sensor starts. Toggle off and on to recalibrate. Motion access
+  is optional; the stick takes priority while held. Only steering input goes
+  to the race server, not sensor readings.
+- The circular arrow recovers the kart, the eye toggles rear view, and pause
+  opens the race menu. Keyboard or gamepad input switches back to manual gas.
+- **Online Duel** works across phone and desktop. **2 Player** is same-screen
+  play and still needs external controls. AUTO quality adapts resolution and
+  can drop the live mirror on slower phones. Rear view remains available.
+- To install, use **Share > Add to Home Screen** in Safari or the install
+  option in the Chrome menu on Android. After a successful first load on
+  HTTPS, supported browsers can reopen the cached solo build without internet.
+  Reload online to restore private races. Clearing site data clears the cache
+  and saves.
 
 ## Put it online
 
@@ -10,7 +33,7 @@ WebGL 2 is required. The game includes Three.js and generates its assets locally
 
 1. Sign in, review the single **Free** web service in Frankfurt and approve the deployment.
 2. Open the service's **onrender.com** address once the build succeeds. Share that address
-   for solo play. Friends only need a browser and keyboard or controller.
+   for solo play. Friends can use touch, a keyboard or a gamepad.
 3. For a private race, choose **Race > Online Duel**, select your driver and course,
    then **Create Room > Copy Invite**. Send that link privately. Your friend opens
    it, picks a different driver and chooses **Join Room**. Both select **Ready**.
@@ -21,6 +44,8 @@ choose `codex/worlds-online`, Node, Free, and use `npm ci --include=dev && npm r
 as the build command and `npm start` as the start command. Use a single instance.
 The [free service](https://render.com/docs/free) can take about a minute to wake
 after 15 minutes idle. The blueprint disables automatic redeploys.
+For updates, open the existing service and select **Manual Deploy > Deploy
+latest commit** on the hosting branch. Any active races end on restart.
 
 Each room has two seats. Anyone with the invite can occupy the second seat.
 The host sets engine, mirror and laps in Options before creating the room.
@@ -65,8 +90,7 @@ Alternatively, run `python3 -m http.server 8000 --bind 127.0.0.1` in this folder
 - [Play Phase X](http://localhost:8000/milestones/phase-x/)
 - [Play GT Phase O](http://localhost:8000/milestones/gt-o/)
 
-Earlier editions use the server. Racing requires
-a keyboard or gamepad; menus also support pointing and tapping.
+Earlier editions use the server and require a keyboard or gamepad to race.
 
 ## Preserved Builds
 

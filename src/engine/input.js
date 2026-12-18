@@ -1,4 +1,4 @@
-// Keyboard input mapped to game actions.
+// Keyboard, gamepad and mobile input share the same driving actions.
 // up/down/left/right drive & navigate, drift=Space, item=X/RightShift,
 // start=Enter, back=Esc, pause=P, recover=R, mute=M, fullscreen=F,
 // camera=C, debug=Backquote.
@@ -71,6 +71,7 @@ class Input {
       if (e.repeat) return;
       this.anyPressed = true;
       if (action) {
+        if (this.touch) this.touch.driving = false;
         this.down.add(action);
         this.pressed.add(action);
       }
@@ -97,7 +98,7 @@ class Input {
     const prefix = second ? 'p2' : '';
     const key = action => this.down.has(prefix + action) || this.gpDown.has(prefix+'pad'+action);
     const {gas=0,stop=0,stick=0}=this.axes[Number(second)];
-    return {
+    const controls = {
       throttle: this.isDown(prefix + 'up') || this.isDown(prefix+'accel') ? 1 : gas,
       brake: this.isDown(prefix + 'down') || this.isDown(prefix+'brake') ? 1 : stop,
       steer: Number(key('right')) - Number(key('left')) || stick,
@@ -108,6 +109,8 @@ class Input {
       useItem: this.justPressed(prefix + 'item'),
       recover: this.justPressed(prefix + 'recover'),
     };
+    if (!second && this.touch?.driving && this.touch.active) this.touch.apply(controls);
+    return controls;
   }
 
   // Call once per update step, before scenes read input
@@ -156,10 +159,14 @@ class Input {
     if(!this._interacted && next.size && this.onFirstInteraction){
       this._interacted=true;this.onFirstInteraction();
     }
+    if (this.touch && (next.size || Math.abs(this.axes[0].stick)>.35 || this.axes[0].gas>.1 || this.axes[0].stop>.1)) {
+      this.touch.driving = false;
+    }
     this.gpDown = next;
   }
 
   endFrame() {
+    this.touch?.pressed.clear();
     this.pressed.clear();
     this.anyPressed = false;
   }
